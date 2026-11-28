@@ -297,3 +297,7 @@ Recorded owner freeze at ebbac9b; preserved code/tests/evidence without addition
 ## 2026-11-28 — Audit descriptive severity compatibility
 
 Recorded owner-directed Zabbix-aligned operator terminology and separated source/effective severity, native Jira priority and contractual SLA targets. Audited legacy domain/SQL/JSON/API/UI/tests/docs dependencies; no destructive replacement or runtime change. Prior three-tier native mapping superseded. Proposed compatible presentation plus reviewed versioned classification/JSM mapping and historical intent cutover.205 existing targeted regressions/16 files pass; no new tests, full-suite rerun, dependencies, DDL, publication or hosted mutation. Resource diagnostic remains frozen; LH-014/native closure/release gates retained.
+
+## 2026-11-28 — Implement approved descriptive severity amendment
+
+Added source-identity classification for new incidents, compatible source/effective/provenance projections, bounded legacy original-evidence read, versioned five-level JSM native map and existing-intent-first cutover. Retained legacy SLA keys/calculation/history and uncertain-create reconciliation contracts. Updated NOC/detail/context/policy/native configuration/Inventory labels, shared accessible six-colour severity badges, legend and page-local filters/sorting. No physical DDL/backfill, dependencies, scopes, diagnostic work, hosted mutations or remote publication. New exact-artifact validation and hosted acceptance remain separate gates.

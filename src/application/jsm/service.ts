@@ -1,3 +1,4 @@
+import { classification } from '../../domain/incidents/classification';
 import { integer, uuid, utc } from '../../domain/inventory/model';
 import type { TenantContext } from '../ports/tenant-context';
 import {
@@ -9,8 +10,14 @@ import {
 import { bound, configuration, request } from './validation';
 export interface JsmResult {
   readonly state:
-    'pending' | 'retry_wait' | 'ambiguous' | 'manual_review' | 'linked';
-  readonly intentId: string;
+    | 'pending'
+    | 'retry_wait'
+    | 'ambiguous'
+    | 'manual_review'
+    | 'linked'
+    | 'classification_required'
+    | 'configuration_required';
+  readonly intentId: string | null;
   readonly issue: JsmIssue | null;
 }
 /** Does not authorise caller-supplied tenant IDs. Call only with a trusted runtime context. */
@@ -26,6 +33,9 @@ export class JsmCreationService {
     const config = configuration(ctx, input);
     const version = integer(expected, 2147483646, 0);
     if (config.version !== version + 1) throw new JsmError('CONFLICT');
+    const prior = await this.deps.repository.configuration(ctx);
+    if (prior?.formatVersion === 2 && config.formatVersion !== 2)
+      throw new JsmError('INVALID');
     if (!(await this.deps.gateway.verifyConfiguration(config)))
       throw new JsmError('NOT_READY');
     if (!(await this.deps.repository.saveConfiguration(ctx, config, version)))
@@ -33,30 +43,48 @@ export class JsmCreationService {
   }
   async create(ctx: TenantContext, incidentId: unknown): Promise<JsmResult> {
     const id = uuid(incidentId);
-    const incident = await this.deps.repository.incident(ctx, id);
-    const rawConfig = await this.deps.repository.configuration(ctx);
-    if (!incident || !rawConfig) throw new JsmError('NOT_READY');
-    bound(ctx, incident);
-    const config = configuration(ctx, rawConfig);
-    const intentId = uuid(this.deps.id());
-    const marker = `light-house-${intentId}`;
-    const existing = await this.deps.repository.ensure(ctx, {
-      installationId: ctx.installationId,
-      tenantId: ctx.tenantId,
-      id: intentId,
-      incidentId: id,
-      marker,
-      configuration: config,
-      request: request(config, incident, marker),
-      state: 'prepared',
-      version: 1,
-      attempts: 0,
-      reconciliations: 0,
-      dueAt: null,
-      leaseUntil: null,
-      issue: null,
-      reason: null,
-    });
+    // Resume the stored contract before consulting current configuration or constructing a request.
+    let existing = await this.deps.repository.existingIntent(ctx, id);
+    if (!existing) {
+      const incident = await this.deps.repository.incident(ctx, id);
+      if (!incident) throw new JsmError('NOT_READY');
+      bound(ctx, incident);
+      const value =
+        incident.classification === undefined
+          ? null
+          : classification(incident.classification);
+      if (!value || value.effectiveSeverity === '0')
+        return {
+          state: 'classification_required',
+          intentId: null,
+          issue: null,
+        };
+      const rawConfig = await this.deps.repository.configuration(ctx);
+      if (!rawConfig)
+        return { state: 'configuration_required', intentId: null, issue: null };
+      const config = configuration(ctx, rawConfig);
+      if (config.formatVersion !== 2)
+        return { state: 'configuration_required', intentId: null, issue: null };
+      const intentId = uuid(this.deps.id());
+      const marker = `light-house-${intentId}`;
+      existing = await this.deps.repository.ensure(ctx, {
+        installationId: ctx.installationId,
+        tenantId: ctx.tenantId,
+        id: intentId,
+        incidentId: id,
+        marker,
+        configuration: config,
+        request: request(config, incident, marker),
+        state: 'prepared',
+        version: 1,
+        attempts: 0,
+        reconciliations: 0,
+        dueAt: null,
+        leaseUntil: null,
+        issue: null,
+        reason: null,
+      });
+    }
     bound(ctx, existing);
     bound(ctx, existing.configuration);
     if (existing.incidentId !== id) throw new JsmError('DENIED');

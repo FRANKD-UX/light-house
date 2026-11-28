@@ -1,5 +1,9 @@
 # Product requirements — baseline 2026-11-24
 
+## Severity implementation decision — current, 2026-11-28
+
+The owner approved the proposed source-identity effective rule for new incidents and additive versioned contracts/cutover after d00cf232. The [implementation record](severity-implementation.md) is now authoritative for the local artifact; the earlier audit's unaccepted-design statements below are historical. New incident classification records validated original severity and an equal effective severity, rule source-identity-v1. No automatic escalation/de-escalation. Legacy SLA target keys remain internal; operator text uses descriptive severity and neutral contractual-target labels. New native intents require recorded nonzero classification and explicit formatVersion2 native configuration; mapping alone does not admit events. Stored legacy intents continue their original bounded create/retry/reconciliation contracts without regeneration. No historical reclassification, source mutation or timing change.
+
 ## Owner severity amendment — current, 2026-11-28
 
 Operator incident severity uses the Zabbix-aligned0–5 labels Not classified, Information, Warning, Average, High and Disaster. P1/P2/P3 are rejected as operator incident classification; existing persistence/API/SLA target keys are retained for compatibility pending reviewed implementation. Source severity, effective incident severity, native Jira priority and contractual SLA timing are independent. Preserve original source severity, historical policy/version/deadline/receipt/intent data and all admission/tenant/idempotency controls.

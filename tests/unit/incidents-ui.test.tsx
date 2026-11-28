@@ -271,10 +271,14 @@ it('publishes explicit tenant-specific policy and saves reviewed JSM field confi
   fireEvent.change(screen.getByLabelText('Effective from UTC'), {
     target: { value: snapshot.startedAt },
   });
-  fireEvent.change(screen.getByLabelText('Severity 5 priority'), {
+  fireEvent.change(screen.getByLabelText('Disaster contractual target'), {
     target: { value: 'P1' },
   });
-  for (const p of ['P1', 'P2', 'P3']) {
+  for (const p of [
+    'Contract target A',
+    'Contract target B',
+    'Contract target C',
+  ]) {
     fireEvent.change(screen.getByLabelText(p + ' deadline seconds'), {
       target: { value: '3600' },
     });
@@ -304,9 +308,11 @@ it('publishes explicit tenant-specific policy and saves reviewed JSM field confi
     'Deadline field ID': 'customfield_102',
     'Warning field ID': 'customfield_103',
     'Policy field ID': 'customfield_104',
-    'P1 priority ID': '1',
-    'P2 priority ID': '2',
-    'P3 priority ID': '3',
+    'Disaster native priority ID': '1',
+    'High native priority ID': '2',
+    'Average native priority ID': '3',
+    'Warning native priority ID': '4',
+    'Information native priority ID': '5',
     'Expected configuration version': '0',
   }))
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -502,4 +508,19 @@ it('keeps confirmed JSM identities visible after reload and rejects unbound mapp
       tenant,
     ),
   ).toThrow();
+});
+
+it('renders classification-required without accepting an invented intent identity', async () => {
+  await choose();
+  await load();
+  fireEvent.click(screen.getByRole('button', { name: 'Open incident ' + id }));
+  call.mockResolvedValueOnce({
+    ok: true,
+    value: { state: 'classification_required', intentId: null, issue: null },
+    correlationId: correlation,
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Create or reconcile JSM incident' }),
+  );
+  await screen.findByText(/Classification required. No native priority/);
 });

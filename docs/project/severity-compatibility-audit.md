@@ -164,3 +164,7 @@ The bounded case-insensitive scan found49 tracked files:9 src,3 static,20 tests 
 - `docs/project/roadmap.md`
 - `docs/project/sprint-1-execution-report.md`
 - `docs/project/tracking.md`
+
+## Approved implementation follow-through — 2026-11-28
+
+The owner subsequently approved both design decisions and local implementation from d00cf232. The proposal/not-executed language above remains the original audit record; current implementation and limitations are recorded in [severity-implementation.md](severity-implementation.md). No runtime implementation was retroactively attributed to the original audit checkpoint.

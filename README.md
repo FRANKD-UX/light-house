@@ -1,5 +1,7 @@
 # Light House
 
+**Local severity amendment — 2026-11-28:** The approved source-identity classification, descriptive Zabbix severity presentation and versioned native-priority configuration are now implemented locally. This changed artifact is unpushed and undeployed; earlier remote CI/runtime evidence does not cover it. See the [implementation and cutover record](docs/project/severity-implementation.md). Legacy contractual targets/history remain unchanged. No Sprint 6 or hosted authority.
+
 [![Validate](https://github.com/FRANKD-UX/light-house/actions/workflows/ci.yml/badge.svg)](https://github.com/FRANKD-UX/light-house/actions/workflows/ci.yml)
 
 **Light House — Network Incident Orchestration for Internet Service Providers, built on Atlassian Forge.**

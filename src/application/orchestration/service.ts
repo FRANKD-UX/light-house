@@ -41,7 +41,7 @@ export interface OrchestrationDependencies {
   ): Promise<readonly { id: string }[]>;
   enrich(ctx: TenantContext, inboxId: string): Promise<EnrichmentResult>;
   jsmReady(ctx: TenantContext): Promise<boolean>;
-  configured(ctx: TenantContext): Promise<boolean>;
+  configured(ctx: TenantContext, incidentId: string): Promise<boolean>;
   createJsm(ctx: TenantContext, incidentId: string): Promise<JsmResult>;
   authoriseRecovery(ctx: TenantContext): Promise<void>;
 }
@@ -71,7 +71,7 @@ export class OrchestrationService {
       return result('manual_triage', incident.id);
     if (!(await this.deps.jsmReady(ctx)))
       return result('jsm_schema_not_ready', incident.id);
-    if (!(await this.deps.configured(ctx)))
+    if (!(await this.deps.configured(ctx, incident.id)))
       return result('configuration_required', incident.id);
     const created = await this.deps.createJsm(ctx, incident.id);
     return result(created.state, incident.id);

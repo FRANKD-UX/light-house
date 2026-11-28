@@ -190,7 +190,8 @@ it('shows immutable SLA and accepted operational return separately without offer
   call.mockResolvedValue(envelope(value));
   render(<IssueContext />);
   fireEvent.click(screen.getByRole('button', { name: 'Load linked incident' }));
-  await screen.findByText('P1');
+  await screen.findAllByText('Disaster');
+  expect(screen.queryByText('P1')).toBeNull();
   expect(screen.getByText('2026-11-28T01:00:00.000Z')).toBeTruthy();
   expect(screen.getByText(/Return pending/)).toBeTruthy();
   expect(screen.getAllByRole('button')).toHaveLength(1);

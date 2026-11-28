@@ -1,3 +1,4 @@
+import { sourceClassification } from '../../domain/incidents/classification';
 import type { TenantContext } from '../ports/tenant-context';
 import { object, text, utc, uuid } from '../../domain/inventory/model';
 import {
@@ -110,6 +111,7 @@ export class IncidentService {
         await this.deps.inventory.policies(ctx),
       );
       const candidate: Incident = Object.freeze({
+        classification: sourceClassification(current.event.severity),
         id: uuid(this.deps.id()),
         installationId: ctx.installationId,
         tenantId: ctx.tenantId,

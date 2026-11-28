@@ -1,3 +1,5 @@
+import { SqlIncidentRepository } from './incident-repository';
+import type { Incident } from '../../domain/incidents/model';
 import type {
   JsmContextLookup,
   JsmContextRepository,
@@ -138,13 +140,18 @@ export class SqlJsmContextRepository implements JsmContextRepository {
           throw new Error('INVALID_CONTEXT_STORAGE');
       }
     }
+    const incident = JSON.parse(row.snapshot_json) as Incident;
+    const severities = await new SqlIncidentRepository(this.db).severities(
+      ctx,
+      [incident],
+    );
     return {
       kind: 'linked',
       installationId: session.installationId,
       tenantId,
       incidentId,
       issueId,
-      incident: JSON.parse(row.snapshot_json),
+      incident: { ...incident, severity: severities.get(incidentId) },
       operations: { readiness: operations, snapshot: op },
     };
   }

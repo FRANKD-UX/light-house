@@ -1,3 +1,12 @@
+import {
+  IncidentSeverity,
+  SeverityLegend,
+  displayedSeverity,
+} from './Severity';
+import {
+  descendingSeverities,
+  severities,
+} from '../../../src/domain/incidents/classification';
 import { useEffect, useState } from 'react';
 import { slaStatus } from '../../../src/domain/incidents/sla';
 import type {
@@ -65,7 +74,9 @@ export function NocBoard({
 }) {
   const [stage, setStage] = useState('all'),
     [slaFilter, setSlaFilter] = useState('all'),
-    [query, setQuery] = useState('');
+    [query, setQuery] = useState(''),
+    [severityFilter, setSeverityFilter] = useState('all'),
+    [sort, setSort] = useState('id');
   const summaries = new Map(
     operationsReady ? operations.map((op) => [op.incidentId, op]) : [],
   );
@@ -85,6 +96,10 @@ export function NocBoard({
   });
   const visible = rows.filter(
     (row) =>
+      (severityFilter === 'all' ||
+        (displayedSeverity(row.incident).effective ??
+          displayedSeverity(row.incident).source ??
+          'unavailable') === severityFilter) &&
       (stage === 'all' || row.stage === stage) &&
       (slaFilter === 'all' || row.sla === slaFilter) &&
       (!query ||
@@ -92,6 +107,16 @@ export function NocBoard({
           .toLowerCase()
           .includes(query.trim().toLowerCase())),
   );
+  if (sort === 'severity')
+    visible.sort((a, b) => {
+      const av = displayedSeverity(a.incident),
+        bv = displayedSeverity(b.incident);
+      return (
+        Number(bv.effective ?? bv.source ?? -1) -
+          Number(av.effective ?? av.source ?? -1) ||
+        a.incident.id.localeCompare(b.incident.id)
+      );
+    });
   const confirmed = new Set(
       incidents.flatMap((i) => i.impact.affectedCustomerIds),
     ),
@@ -142,8 +167,31 @@ export function NocBoard({
           not establish current ownership or stage.
         </p>
       )}
+      <SeverityLegend />
       <fieldset disabled={busy}>
         <legend>Filter this page</legend>
+        <label>
+          Severity filter (original source for legacy incidents)
+          <select
+            value={severityFilter}
+            onChange={(e) => setSeverityFilter(e.target.value)}
+          >
+            <option value="all">All severities</option>
+            {descendingSeverities.map((code) => (
+              <option key={code} value={code}>
+                {severities[code].label}
+              </option>
+            ))}
+            <option value="unavailable">Unavailable</option>
+          </select>
+        </label>
+        <label>
+          Sort this page
+          <select value={sort} onChange={(e) => setSort(e.target.value)}>
+            <option value="id">Incident ID</option>
+            <option value="severity">Severity descending</option>
+          </select>
+        </label>
         <label>
           Operational stage filter
           <select value={stage} onChange={(e) => setStage(e.target.value)}>
@@ -225,6 +273,7 @@ export function NocBoard({
                     >
                       Open incident {incident.id}
                     </button>
+                    <IncidentSeverity incident={incident} />
                     <p>Source problem {incident.problemEventId}</p>
                     <p>Creation snapshot: {incident.state}</p>
                   </td>
@@ -278,9 +327,7 @@ export function NocBoard({
                   <td>
                     {incident.sla.kind === 'selected' ? (
                       <>
-                        <strong>
-                          {incident.sla.snapshot.priority} — {sla}
-                        </strong>
+                        <strong>SLA {sla}</strong>
                         <p>Deadline UTC {incident.sla.snapshot.deadlineAt}</p>
                         {operation?.resolvedAt ? (
                           <p>

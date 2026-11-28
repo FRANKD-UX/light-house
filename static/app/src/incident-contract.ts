@@ -1,4 +1,8 @@
 import {
+  classification,
+  readSeverity,
+} from '../../../src/domain/incidents/classification';
+import {
   object,
   text,
   uuid,
@@ -160,6 +164,18 @@ export function publicIncident(
     occurredAt: utc(i.occurredAt),
     state: one(i.state, ['new', 'manual_triage']),
     version: integer(i.version),
+    ...(i.classification === undefined
+      ? {}
+      : { classification: classification(i.classification) }),
+    severity: readSeverity(
+      {
+        sla: decision,
+        ...(i.classification === undefined
+          ? {}
+          : { classification: classification(i.classification) }),
+      },
+      i.severity,
+    ),
     sla: decision,
     impact: {
       confidence: one(impact.confidence, ['known', 'unknown']),
@@ -342,6 +358,16 @@ export function incidentMutation(
       return `Incident ${publicIncident(v.incident, tenantId).id} persisted. Reload to inspect impact and SLA.`;
   }
   if (action === 'createJsm') {
+    if (
+      v.state === 'classification_required' ||
+      v.state === 'configuration_required'
+    ) {
+      if (v.intentId !== null || v.issue !== null)
+        throw new Error('INVALID_RESPONSE');
+      return v.state === 'classification_required'
+        ? 'Classification required. No native priority or create intent assigned; existing SLA retained.'
+        : 'Version 2 severity-to-Jira configuration required. No create intent assigned.';
+    }
     const state = one(v.state, [
       'pending',
       'retry_wait',
@@ -392,6 +418,7 @@ export function incidentRecovery(input: unknown): IncidentRecovery {
       'manual_triage',
       'jsm_schema_not_ready',
       'configuration_required',
+      'classification_required',
       'pending',
       'retry_wait',
       'ambiguous',

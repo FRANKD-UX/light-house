@@ -1,3 +1,9 @@
+import { IncidentSeverity } from './Severity';
+import {
+  slaTargetLabel,
+  severities,
+  descendingSeverities,
+} from '../../../src/domain/incidents/classification';
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@forge/bridge';
 import {
@@ -290,14 +296,15 @@ export function Incidents() {
                 <option value="manual-review">Manual review</option>
                 {priorities.map((p) => (
                   <option key={p} value={p}>
-                    {p}
+                    {slaTargetLabel(p)}
                   </option>
                 ))}
               </select>
             </label>
             {[0, 1, 2, 3, 4, 5].map((s) => (
               <label key={s}>
-                Severity {s} priority
+                {severities[String(s) as keyof typeof severities].label}{' '}
+                contractual target
                 <select
                   value={severity[String(s)] ?? ''}
                   onChange={(e) =>
@@ -307,7 +314,7 @@ export function Incidents() {
                   <option value="">Unmapped — manual triage</option>
                   {priorities.map((p) => (
                     <option key={p} value={p}>
-                      {p}
+                      {slaTargetLabel(p)}
                     </option>
                   ))}
                 </select>
@@ -315,9 +322,9 @@ export function Incidents() {
             ))}
             {priorities.map((p) => (
               <fieldset key={p}>
-                <legend>{p} target</legend>
+                <legend>{slaTargetLabel(p)}</legend>
                 <label>
-                  {p} deadline seconds
+                  {slaTargetLabel(p)} deadline seconds
                   <input
                     type="number"
                     min="1"
@@ -331,7 +338,7 @@ export function Incidents() {
                   />
                 </label>
                 <label>
-                  {p} warning seconds after start
+                  {slaTargetLabel(p)} warning seconds after start
                   <input
                     type="number"
                     min="0"
@@ -400,7 +407,9 @@ export function Incidents() {
               Use reviewed synthetic service desk/request type and explicit
               field mappings. Existing Jira permissions and request metadata are
               checked server-side; this form does not grant permissions or
-              create a request.
+              create a request. Not classified has no implicit native priority.
+              New intents require version 2 configuration; stored intents retain
+              their original contracts.
             </p>
             {[
               'Project ID',
@@ -410,9 +419,9 @@ export function Incidents() {
               'Deadline field ID',
               'Warning field ID',
               'Policy field ID',
-              'P1 priority ID',
-              'P2 priority ID',
-              'P3 priority ID',
+              ...descendingSeverities
+                .filter((code) => code !== '0')
+                .map((code) => `${severities[code].label} native priority ID`),
               'Expected configuration version',
             ].map((label) => (
               <label key={label}>
@@ -437,6 +446,7 @@ export function Incidents() {
                     throw new Error('INVALID_RESPONSE');
                   return mutate('configureJsm', {
                     configuration: {
+                      formatVersion: 2,
                       version: expected + 1,
                       projectId: jsm['Project ID'],
                       serviceDeskId: jsm['Service desk ID'],
@@ -448,9 +458,11 @@ export function Incidents() {
                         policy: jsm['Policy field ID'],
                       },
                       priorityIds: {
-                        P1: jsm['P1 priority ID'],
-                        P2: jsm['P2 priority ID'],
-                        P3: jsm['P3 priority ID'],
+                        '5': jsm['Disaster native priority ID'],
+                        '4': jsm['High native priority ID'],
+                        '3': jsm['Average native priority ID'],
+                        '2': jsm['Warning native priority ID'],
+                        '1': jsm['Information native priority ID'],
                       },
                     },
                     expected,
@@ -480,17 +492,18 @@ export function Incidents() {
                     Policy {policy.id}; tier {policy.tierId}; version{' '}
                     {policy.version}; effective {policy.effectiveFrom} until{' '}
                     {policy.effectiveUntil ?? 'no end'}; unknown impact{' '}
-                    {policy.unknownImpact}.{' '}
+                    {slaTargetLabel(policy.unknownImpact)}.{' '}
                     {priorities
                       .map(
                         (priority) =>
-                          `${priority}: deadline ${policy.targets[priority].durationSeconds}s / warning ${policy.targets[priority].warningSeconds}s`,
+                          `${slaTargetLabel(priority)}: deadline ${policy.targets[priority].durationSeconds}s / warning ${policy.targets[priority].warningSeconds}s`,
                       )
                       .join('; ')}
                     . Severity map:{' '}
                     {Object.entries(policy.severityMap)
                       .map(
-                        ([severity, priority]) => `${severity} → ${priority}`,
+                        ([severity, priority]) =>
+                          `${severities[severity as keyof typeof severities]?.label ?? 'Unavailable'} → ${slaTargetLabel(priority)}`,
                       )
                       .join(', ') || 'unmapped'}
                     .
@@ -578,10 +591,11 @@ export function Incidents() {
                 <dt>Correlation ID</dt>
                 <dd>{selected.correlationId}</dd>
               </dl>
+              <IncidentSeverity incident={selected} />
               {selected.sla.kind === 'selected' ? (
                 <dl>
-                  <dt>Priority</dt>
-                  <dd>{selected.sla.snapshot.priority}</dd>
+                  <dt>Contractual deadline duration</dt>
+                  <dd>{selected.sla.snapshot.durationSeconds} seconds</dd>
                   <dt>Operational clock</dt>
                   <dd>Elapsed UTC; {selected.sla.snapshot.reason}</dd>
                   <dt>Policy snapshot</dt>

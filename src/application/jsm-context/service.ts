@@ -1,3 +1,7 @@
+import {
+  classification,
+  readSeverity,
+} from '../../domain/incidents/classification';
 import { object, text, uuid, utc, integer } from '../../domain/inventory/model';
 import { identifier } from '../jsm/validation';
 import type { SlaDecision } from '../../domain/incidents/model';
@@ -94,6 +98,18 @@ function incident(
     occurredAt: utc(raw.occurredAt),
     state: literal(raw.state, ['new', 'manual_triage']),
     version: integer(raw.version),
+    ...(raw.classification === undefined
+      ? {}
+      : { classification: classification(raw.classification) }),
+    severity: readSeverity(
+      {
+        sla: decision,
+        ...(raw.classification === undefined
+          ? {}
+          : { classification: classification(raw.classification) }),
+      },
+      raw.severity,
+    ),
     sla: decision,
     impact: {
       confidence: literal(impact.confidence, ['known', 'unknown']),

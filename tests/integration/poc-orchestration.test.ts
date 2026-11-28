@@ -100,7 +100,8 @@ async function orchestration() {
       warning: 'customfield_10003',
       policy: 'customfield_10004',
     },
-    priorityIds: { P1: '1', P2: '2', P3: '3' },
+    formatVersion: 2,
+    priorityIds: { '5': '1', '4': '2', '3': '3', '2': '4', '1': '5' },
   };
   await jsm.configure(f.ctx, config, 0);
   const link = await f.topology();
@@ -314,11 +315,20 @@ describe('synthetic Zabbix to JSM local vertical slice', () => {
     expect(f.gateway.create).toHaveBeenCalledTimes(1);
     const [configuredTarget, request] = f.gateway.create.mock.calls[0]!;
     expect(configuredTarget).toEqual(f.config);
+    expect(saved.classification).toEqual({
+      formatVersion: 1,
+      rule: 'source-identity-v1',
+      sourceSeverity: '4',
+      effectiveSeverity: '4',
+    });
+    expect(saved.sla.kind === 'selected' && saved.sla.snapshot.priority).toBe(
+      'P1',
+    );
     expect(request).toMatchObject({
       serviceDeskId: f.config.serviceDeskId,
       requestTypeId: f.config.requestTypeId,
       requestFieldValues: {
-        priority: { id: '1' },
+        priority: { id: '2' },
         [f.config.fields.deadline]: '2026-11-26T00:01:00.000Z',
         [f.config.fields.warning]: '2026-11-26T00:00:45.000Z',
         [f.config.fields.policy]: f.policies[0]!.id,
@@ -332,6 +342,9 @@ describe('synthetic Zabbix to JSM local vertical slice', () => {
     );
     expect(request.requestFieldValues.description).toContain(
       'Impact known (COMPLETE)',
+    );
+    expect(request.requestFieldValues.description).toContain(
+      'Effective severity: High',
     );
   });
   it('persists monitoring recovery as evidence without closing, changing the SLA snapshot or creating another Jira issue', async () => {
@@ -676,3 +689,23 @@ describe('synthetic Zabbix to JSM local vertical slice', () => {
     ).toEqual({ kind: 'unavailable', reason: 'NOT_AVAILABLE' });
   });
 });
+
+it.each(['1', '2'])(
+  'does not admit low source severity %s merely because native priority mapping exists',
+  async (severity) => {
+    const f = await orchestration();
+    const original = f.request();
+    const event = { ...f.event, severity };
+    const changed = { ...original, body: JSON.stringify(event) };
+    expect(await f.service.receive(changed, randomUUID())).toBe('accepted');
+    await f.process();
+    const receipt = (await f.service.overview({ tenantId: f.tenantId }))
+      .receipts[0]!;
+    const result = await f.processIncident(receipt.id);
+    expect(result.kind === 'incident' && result.incident.sla.kind).toBe(
+      'manual_triage',
+    );
+    expect(f.gateway.create).not.toHaveBeenCalled();
+    expect(f.counts().jsm_intents).toBe(0);
+  },
+);

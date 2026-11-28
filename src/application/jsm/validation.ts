@@ -1,3 +1,8 @@
+import {
+  classification,
+  severities,
+  type Severity,
+} from '../../domain/incidents/classification';
 import { integer, object, text, utc, uuid } from '../../domain/inventory/model';
 import type { TenantContext } from '../ports/tenant-context';
 import {
@@ -35,6 +40,38 @@ export function configuration(
         throw new JsmError('INVALID');
       return id;
     };
+    if (
+      v.formatVersion !== undefined &&
+      v.formatVersion !== 1 &&
+      v.formatVersion !== 2
+    )
+      throw new JsmError('INVALID');
+    const mapping =
+      v.formatVersion === 2
+        ? {
+            formatVersion: 2 as const,
+            priorityIds: {
+              '1': identifier(priority['1']),
+              '2': identifier(priority['2']),
+              '3': identifier(priority['3']),
+              '4': identifier(priority['4']),
+              '5': identifier(priority['5']),
+            },
+          }
+        : {
+            ...(v.formatVersion === 1 ? { formatVersion: 1 as const } : {}),
+            priorityIds: {
+              P1: identifier(priority.P1),
+              P2: identifier(priority.P2),
+              P3: identifier(priority.P3),
+            },
+          };
+    if (
+      Object.keys(priority).some(
+        (key) => !Object.hasOwn(mapping.priorityIds, key),
+      )
+    )
+      throw new JsmError('INVALID');
     const result: JsmConfiguration = {
       installationId: text(v.installationId, 255),
       tenantId: uuid(v.tenantId),
@@ -48,11 +85,7 @@ export function configuration(
         warning: field(fields.warning),
         policy: field(fields.policy),
       },
-      priorityIds: {
-        P1: identifier(priority.P1),
-        P2: identifier(priority.P2),
-        P3: identifier(priority.P3),
-      },
+      ...mapping,
     };
     bound(ctx, result);
     if (new Set(Object.values(result.fields)).size !== 4)
@@ -77,13 +110,30 @@ export function request(
     const deadline = utc(incident.deadlineAt);
     if (warning >= deadline || !['P1', 'P2', 'P3'].includes(incident.priority))
       throw new JsmError('INVALID');
+    const value =
+      incident.classification === undefined
+        ? null
+        : classification(incident.classification);
+    if (
+      config.formatVersion === 2 &&
+      (!value || value.effectiveSeverity === '0')
+    )
+      throw new JsmError('NOT_READY');
+    const priorityId =
+      config.formatVersion === 2
+        ? config.priorityIds[value!.effectiveSeverity as Exclude<Severity, '0'>]
+        : config.priorityIds[incident.priority];
+    const detail =
+      config.formatVersion === 2
+        ? `${incident.description} Source severity: ${severities[value!.sourceSeverity].label}. Effective severity: ${severities[value!.effectiveSeverity].label} (source-identity-v1).`
+        : incident.description;
     return {
       serviceDeskId: config.serviceDeskId,
       requestTypeId: config.requestTypeId,
       requestFieldValues: {
         summary: text(incident.summary, 200),
-        description: text(incident.description, 4000),
-        priority: { id: config.priorityIds[incident.priority] },
+        description: text(detail, 4000),
+        priority: { id: priorityId },
         [config.fields.marker]: marker,
         [config.fields.deadline]: deadline,
         [config.fields.warning]: warning,

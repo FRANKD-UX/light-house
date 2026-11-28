@@ -1,6 +1,7 @@
+import type { IncidentClassification } from '../../domain/incidents/classification';
 import type { TenantContext } from '../ports/tenant-context';
 export type JsmPriority = 'P1' | 'P2' | 'P3';
-export interface JsmConfiguration {
+interface JsmConfigurationBase {
   readonly installationId: string;
   readonly tenantId: string;
   readonly version: number;
@@ -13,9 +14,22 @@ export interface JsmConfiguration {
     readonly warning: string;
     readonly policy: string;
   };
-  readonly priorityIds: Readonly<Record<JsmPriority, string>>;
 }
+export type JsmConfiguration = JsmConfigurationBase &
+  (
+    | {
+        readonly formatVersion?: 1;
+        readonly priorityIds: Readonly<Record<JsmPriority, string>>;
+      }
+    | {
+        readonly formatVersion: 2;
+        readonly priorityIds: Readonly<
+          Record<'1' | '2' | '3' | '4' | '5', string>
+        >;
+      }
+  );
 export interface JsmIncident {
+  readonly classification?: IncidentClassification;
   readonly installationId: string;
   readonly tenantId: string;
   readonly id: string;
@@ -83,6 +97,10 @@ export interface JsmIntent {
 }
 export interface JsmRepository {
   incident(ctx: TenantContext, id: string): Promise<JsmIncident | null>;
+  existingIntent(
+    ctx: TenantContext,
+    incidentId: string,
+  ): Promise<JsmIntent | null>;
   configuration(ctx: TenantContext): Promise<JsmConfiguration | null>;
   saveConfiguration(
     ctx: TenantContext,

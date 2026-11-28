@@ -498,7 +498,8 @@ it('atomically rejects a Jira mapping reused by another tenant without settling 
 it('persists ambiguity across service recreation and never issues a second POST for a zero-result search', async () => {
   const f = await fixture();
   await f.repo.saveConfiguration(f.ctx, f.config(), 0);
-  const id = f.addIncident();
+  const legacy = await f.repo.ensure(f.ctx, await f.intent());
+  const id = legacy.incidentId;
   const gateway = {
     verifyConfiguration: vi.fn(async () => true),
     create: vi.fn(async () => {

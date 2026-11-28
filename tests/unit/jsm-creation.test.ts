@@ -1,3 +1,4 @@
+import { sourceClassification } from '../../src/domain/incidents/classification';
 import { describe, expect, it, vi } from 'vitest';
 import { JsmCreationService } from '../../src/application/jsm/service';
 import {
@@ -32,7 +33,8 @@ const config: JsmConfiguration = {
     warning: 'customfield_103',
     policy: 'customfield_104',
   },
-  priorityIds: { P1: '1', P2: '2', P3: '3' },
+  formatVersion: 2,
+  priorityIds: { '5': '1', '4': '2', '3': '3', '2': '4', '1': '5' },
 };
 function setup() {
   let now = '2026-11-27T00:00:00.000Z';
@@ -45,6 +47,7 @@ function setup() {
     id: incidentId,
     summary: 'Synthetic outage',
     description: 'Synthetic uplink and aggregate impact only.',
+    classification: sourceClassification('5'),
     priority: 'P1' as const,
     warningAt: '2026-11-27T00:45:00.000Z',
     deadlineAt: '2026-11-27T01:00:00.000Z',
@@ -52,6 +55,7 @@ function setup() {
   };
   const repository: JsmRepository = {
     incident: vi.fn(async () => incident),
+    existingIntent: vi.fn(async () => row),
     configuration: vi.fn(async () => config),
     saveConfiguration: vi.fn(async () => true),
     ensure: vi.fn(async (_ctx, next) => row ?? (row = next)),
@@ -338,4 +342,149 @@ it('schedules Retry-After from response time rather than worker start', async ()
   });
   expect((await s.service.create(ctx, incidentId)).state).toBe('retry_wait');
   expect(s.row?.dueAt).toBe('2026-11-27T02:00:10.000Z');
+});
+
+describe('severity configuration cutover', () => {
+  it.each([
+    ['5', '1'],
+    ['4', '2'],
+    ['3', '3'],
+    ['2', '4'],
+    ['1', '5'],
+  ] as const)(
+    'maps severity %s independently from SLA target P1 to Jira %s',
+    async (code, native) => {
+      const s = setup();
+      s.incident.classification = sourceClassification(code);
+      await s.service.create(ctx, incidentId);
+      expect(s.deps.gateway.create).toHaveBeenCalledTimes(1);
+      const body = vi.mocked(s.deps.gateway.create).mock.calls[0]![1];
+      expect(body.requestFieldValues.priority).toEqual({ id: native });
+      expect(body.requestFieldValues.description).toContain('Source severity:');
+      expect(s.incident.priority).toBe('P1');
+    },
+  );
+  it('requires classification for code zero, without creating an intent or changing the SLA target', async () => {
+    const s = setup();
+    s.incident.classification = sourceClassification('0');
+    expect(await s.service.create(ctx, incidentId)).toEqual({
+      state: 'classification_required',
+      intentId: null,
+      issue: null,
+    });
+    expect(s.repository.ensure).not.toHaveBeenCalled();
+    expect(s.deps.gateway.create).not.toHaveBeenCalled();
+    expect(s.incident.priority).toBe('P1');
+  });
+  it('does not infer an effective severity or five IDs from a legacy configuration', async () => {
+    const s = setup();
+    const legacy: JsmConfiguration = {
+      ...config,
+      formatVersion: 1,
+      priorityIds: { P1: '1', P2: '2', P3: '3' },
+    };
+    vi.mocked(s.repository.configuration).mockResolvedValue(legacy);
+    expect((await s.service.create(ctx, incidentId)).state).toBe(
+      'configuration_required',
+    );
+    expect(s.repository.ensure).not.toHaveBeenCalled();
+    expect(configuration(ctx, legacy)).toEqual(legacy);
+  });
+  it('rejects unknown/mixed formats, code-zero mappings and incomplete five-level maps', () => {
+    for (const candidate of [
+      { ...config, formatVersion: 3 },
+      { ...config, priorityIds: { P1: '1', P2: '2', P3: '3' } },
+      { ...config, priorityIds: { '5': '1' } },
+      { ...config, priorityIds: { ...config.priorityIds, '0': '5' } },
+    ])
+      expect(() => configuration(ctx, candidate)).toThrow('INVALID');
+  });
+  it('rejects downgrade of current configuration even when metadata verification would succeed', async () => {
+    const s = setup();
+    const legacy = {
+      ...config,
+      formatVersion: 1,
+      priorityIds: { P1: '1', P2: '2', P3: '3' },
+    };
+    await expect(
+      s.service.configure(
+        {
+          ...ctx,
+          actor: { kind: 'atlassian-user', accountId: 'synthetic-admin' },
+        },
+        legacy,
+        0,
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID' });
+    expect(s.repository.saveConfiguration).not.toHaveBeenCalled();
+  });
+  it('resumes uncertain legacy creates with original configuration, request and marker without current configuration', async () => {
+    const s = setup();
+    await s.service.create(ctx, incidentId);
+    const legacy: JsmConfiguration = {
+      ...config,
+      formatVersion: 1,
+      priorityIds: { P1: '91', P2: '92', P3: '93' },
+    };
+    const original = {
+      ...s.row!,
+      state: 'ambiguous' as const,
+      issue: null,
+      configuration: legacy,
+      request: request(legacy, s.incident, s.row!.marker),
+    };
+    s.set(original);
+    vi.mocked(s.repository.incident).mockRejectedValue(
+      new Error('Must not rebuild'),
+    );
+    vi.mocked(s.repository.configuration).mockRejectedValue(
+      new Error('Must not read current config'),
+    );
+    vi.mocked(s.deps.gateway.find).mockResolvedValue({
+      complete: true,
+      issues: [],
+    });
+    expect((await s.service.create(ctx, incidentId)).state).toBe('ambiguous');
+    expect(s.deps.gateway.find).toHaveBeenLastCalledWith(
+      legacy,
+      original.marker,
+    );
+    expect(s.row!.request).toEqual(original.request);
+    expect(s.deps.gateway.create).toHaveBeenCalledTimes(1);
+  });
+  it('continues prepared and rate-limited legacy intents using their stored request, never the new map', async () => {
+    const s = setup();
+    await s.service.create(ctx, incidentId);
+    const legacy: JsmConfiguration = {
+      ...config,
+      formatVersion: 1,
+      priorityIds: { P1: '91', P2: '92', P3: '93' },
+    };
+    const body = request(legacy, s.incident, s.row!.marker);
+    for (const state of ['prepared', 'retry_wait'] as const) {
+      s.set({
+        state,
+        issue: null,
+        attempts: 0,
+        dueAt: null,
+        configuration: legacy,
+        request: body,
+      });
+      expect((await s.service.create(ctx, incidentId)).state).toBe('linked');
+      expect(s.deps.gateway.create).toHaveBeenLastCalledWith(legacy, body);
+    }
+  });
+  it('treats an atomic ensure race winner as authoritative, including its legacy snapshot', async () => {
+    const s = setup();
+    await s.service.create(ctx, incidentId);
+    const winner = { ...s.row!, state: 'ambiguous' as const, issue: null };
+    vi.mocked(s.repository.existingIntent).mockResolvedValueOnce(null);
+    vi.mocked(s.repository.ensure).mockResolvedValueOnce(winner);
+    expect((await s.service.create(ctx, incidentId)).state).toBe('ambiguous');
+    expect(s.deps.gateway.find).toHaveBeenLastCalledWith(
+      winner.configuration,
+      winner.marker,
+    );
+    expect(s.deps.gateway.create).toHaveBeenCalledTimes(1);
+  });
 });

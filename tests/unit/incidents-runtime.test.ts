@@ -217,6 +217,10 @@ beforeEach(() => {
   vi.spyOn(SqlIncidentRepository.prototype, 'ready').mockResolvedValue(true);
   vi.spyOn(SqlIncidentRepository.prototype, 'list').mockResolvedValue([]);
   vi.spyOn(SqlIncidentRepository.prototype, 'policies').mockResolvedValue([]);
+  vi.spyOn(SqlJsmRepository.prototype, 'existingIntent').mockResolvedValue(
+    null,
+  );
+  vi.spyOn(SqlJsmRepository.prototype, 'configuration').mockResolvedValue(null);
   vi.spyOn(SqlOperationsRepository.prototype, 'ready').mockResolvedValue(false);
   vi.spyOn(SqlOperationsRepository.prototype, 'list').mockResolvedValue([]);
 });

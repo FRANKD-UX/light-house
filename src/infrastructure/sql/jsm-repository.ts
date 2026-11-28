@@ -1,3 +1,4 @@
+import { classification } from '../../domain/incidents/classification';
 import type { TenantContext } from '../../application/ports/tenant-context';
 import {
   JsmError,
@@ -134,6 +135,11 @@ export class SqlJsmRepository implements JsmRepository {
       const warningAt = utc(sla.warningAt),
         deadlineAt = utc(sla.deadlineAt);
       if (warningAt >= deadlineAt) throw new JsmError('INVALID');
+      if (
+        v.classification !== undefined &&
+        classification(v.classification).sourceSeverity !== sla.severity
+      )
+        throw new JsmError('INVALID');
       const impact = object(v.impact);
       const ids = (input: unknown): string[] => {
         if (!Array.isArray(input) || input.length > 1000)
@@ -163,6 +169,9 @@ export class SqlJsmRepository implements JsmRepository {
         id,
         summary: `Light House synthetic incident ${id}`,
         description: `Synthetic monitoring incident. ${context} Original occurrence: ${utc(v.occurredAt)}. Policy revision: ${integer(sla.policyVersion)}. Operational restoration requires explicit validation.`,
+        ...(v.classification === undefined
+          ? {}
+          : { classification: classification(v.classification) }),
         priority,
         warningAt,
         deadlineAt,
@@ -256,6 +265,17 @@ export class SqlJsmRepository implements JsmRepository {
           : { id: identifier(row.issue_id), key: text(row.issue_key, 64) },
       reason: row.reason,
     };
+  }
+  async existingIntent(
+    ctx: TenantContext,
+    incidentId: string,
+  ): Promise<JsmIntent | null> {
+    await this.ready(ctx);
+    const rows = await this.db.rows<IntentRow>(
+      'SELECT * FROM jsm_intents WHERE installation_id = ? AND tenant_id = ? AND incident_id = ?',
+      [...scope(ctx), uuid(incidentId)],
+    );
+    return rows[0] ? this.project(ctx, rows[0]) : null;
   }
   async ensure(ctx: TenantContext, intent: JsmIntent): Promise<JsmIntent> {
     await this.ready(ctx);

@@ -3,6 +3,11 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 vi.mock('@forge/bridge', () => ({ invoke: vi.fn() }));
+import { SeverityBadge } from '../../static/app/src/Severity';
+import {
+  descendingSeverities,
+  severities,
+} from '../../src/domain/incidents/classification';
 import { App } from '../../static/app/src/App';
 const css = readFileSync('static/app/src/styles.css', 'utf8');
 afterEach(() => {
@@ -72,15 +77,48 @@ describe('simulated host token compatibility (jsdom; not installed Jira visual a
       ).toBe(expected(surface));
     },
   );
-  it('keeps every colour declaration token-based, including keyboard focus, and enables the host API', () => {
+  it.each(['light', 'dark'])(
+    'keeps all severity labels and black foreground on their actual fills in %s mode',
+    (mode) => {
+      document.documentElement.dataset.colorMode = mode;
+      const style = document.createElement('style');
+      style.textContent = css;
+      document.head.append(style);
+      render(
+        <>
+          {descendingSeverities.map((code) => (
+            <SeverityBadge key={code} code={code} />
+          ))}
+        </>,
+      );
+      for (const code of descendingSeverities) {
+        const element = screen.getByText(severities[code].label);
+        expect(getComputedStyle(element).color).toBe('rgb(0, 0, 0)');
+        const rgb = severities[code].colour
+          .slice(1)
+          .match(/../g)!
+          .map((value) => parseInt(value, 16));
+        expect(getComputedStyle(element).backgroundColor).toBe(
+          `rgb(${rgb.join(', ')})`,
+        );
+      }
+    },
+  );
+  it('keeps host colours token-based with one explicit accessible severity foreground and enables both host resources', () => {
+    const badge = css.match(/\.severity-badge\s*\{([^}]*)\}/)![1]!;
+    expect(badge).toContain('color: #000000;');
+    expect(badge).toContain('border: 1px solid var(--ds-text');
+    const hostCss = css.replace(/\.severity-badge\s*\{[^}]*\}/, '');
     const colours = [
-      ...css.matchAll(/(?:color|background|border|outline):\s*([^;]+);/g),
+      ...hostCss.matchAll(/(?:color|background|border|outline):\s*([^;]+);/g),
     ];
     expect(colours.length).toBeGreaterThan(8);
     for (const [, value] of colours) expect(value).toContain('var(--ds-');
     expect(css).toContain('button:focus-visible');
-    expect(readFileSync('static/app/src/main.tsx', 'utf8')).toContain(
-      'view.theme.enable()',
-    );
+    for (const entry of [
+      'static/app/src/main.tsx',
+      'static/issue-context/src/main.tsx',
+    ])
+      expect(readFileSync(entry, 'utf8')).toContain('view.theme.enable()');
   });
 });

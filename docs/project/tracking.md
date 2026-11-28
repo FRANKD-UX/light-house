@@ -1,5 +1,9 @@
 # Engineering backlog
 
+## Approved severity implementation — current, 2026-11-28
+
+Owner approved both decisions from d00cf232: source-identity effective severity for new incidents and additive classification/API/v2 JSM configuration with legacy intent continuation. Implemented shared six-level metadata, provenance-aware read projections, tenant-scoped batch legacy source lookup, explicit native map and descriptive operator UI across both resources. Existing intent lookup precedes request construction; stored requests/markers/configuration remain authoritative. [Implementation/cutover record](severity-implementation.md) supersedes the pending-design status below. No DDL/backfill, SLA/admission expansion, dependency/scope change or publication. Exact-runtime local validation is recorded in audit; hosted consent/resource/field/permission/acceptance gates remain. Resource diagnostic frozen, LH-014 OPEN, native closure disabled, PR #3 draft and no Sprint 6.
+
 ## Severity compatibility audit — current, 2026-11-28
 
 Owner rejects operator-facing P tiers and directs six Zabbix severity labels. [Bounded compatibility audit](severity-compatibility-audit.md) completed at d813ec4: legacy P codes are policy/persistence/API identifiers with configurable semantics, not a fixed six-level mapping.205 existing tests/16 files pass; no runtime/test/schema/API/dependency change. Complete amendment needs reviewed classification provenance and versioned native mapping; operator label changes alone cannot implement five Jira priorities. Prior three-tier native mapping proposal is superseded. Effective source-identity default and legacy cutover await owner review. No Sprint6; resource diagnostic frozen, native closure disabled, LH-014 OPEN, all hosted/publication/resource gates retained.

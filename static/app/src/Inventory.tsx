@@ -1,4 +1,9 @@
 import {
+  slaTargetLabel,
+  severities,
+  type Severity,
+} from '../../../src/domain/incidents/classification';
+import {
   BackendFailure,
   InvocationFailure,
   inventoryResponse,
@@ -303,7 +308,20 @@ export function Inventory() {
                   <tr key={row.id}>
                     <td>
                       {row.id}
-                      <pre>{JSON.stringify(row.fields, null, 2)}</pre>
+                      <pre>
+                        {JSON.stringify(
+                          Object.fromEntries(
+                            Object.entries(row.fields).map(([key, value]) => [
+                              fieldLabel(key),
+                              key === 'priority_map'
+                                ? displayPriorityMap(value)
+                                : value,
+                            ]),
+                          ),
+                          null,
+                          2,
+                        )}
+                      </pre>
                     </td>
                     <td>{row.status}</td>
                     <td>{row.version}</td>
@@ -374,7 +392,7 @@ export function Inventory() {
               </p>
               {Object.entries(definitions[entity].fields).map(([key, spec]) => (
                 <label key={key}>
-                  {key}
+                  {fieldLabel(key)}
                   {spec.optional ? ' (optional)' : ''}
                   {spec.choices ? (
                     <select
@@ -595,4 +613,24 @@ export function Inventory() {
       </p>
     </section>
   );
+}
+
+function fieldLabel(key: string): string {
+  const match = /^p([123])_(.*)$/.exec(key);
+  if (match)
+    return `${slaTargetLabel(`P${match[1]}`)} ${match[2]!.replaceAll('_', ' ')}`;
+  return key === 'priority_map'
+    ? 'Severity to contractual target (legacy demonstration)'
+    : key;
+}
+function displayPriorityMap(value: unknown): string {
+  if (value === 'demonstration-only') return 'Demonstration only';
+  if (typeof value !== 'string') return 'Unavailable';
+  return value
+    .split(',')
+    .map((pair) => {
+      const [code, target] = pair.split(':');
+      return `${severities[code as Severity]?.label ?? 'Unavailable'}: ${slaTargetLabel(target ?? '')}`;
+    })
+    .join(', ');
 }

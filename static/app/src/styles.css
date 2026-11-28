@@ -83,3 +83,20 @@ form {
   border-block-start: 1px solid var(--ds-border, #8590a2);
   padding-block: var(--ds-space-200, 16px);
 }
+
+/* Zabbix default fills; black text exceeds WCAG AA on every fill in both modes.
+   The token border distinguishes the badge from either host surface. */
+.severity-badge {
+  display: inline-block;
+  color: #000000;
+  border: 1px solid var(--ds-text, #172b4d);
+  border-radius: 0.25rem;
+  padding: 0.15rem 0.45rem;
+  font-weight: 600;
+}
+html[data-color-mode='dark'] .severity-badge {
+  border-color: var(--ds-text, #b6c2cf);
+}
+.incident-severity {
+  margin-block: 0.5rem;
+}

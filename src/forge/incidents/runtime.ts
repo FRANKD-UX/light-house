@@ -8,6 +8,7 @@ import { JsmCreationService } from '../../application/jsm/service';
 import { OrchestrationService } from '../../application/orchestration/service';
 import { JsmError, type JsmGateway } from '../../application/jsm/contracts';
 import type { TenantContext } from '../../application/ports/tenant-context';
+import { projectSeverity } from '../../domain/incidents/classification';
 import { IncidentError, type Incident } from '../../domain/incidents/model';
 import { parseIncidentPolicy } from '../../domain/incidents/sla';
 import {
@@ -34,6 +35,10 @@ import { createStructuredLogger } from '../../infrastructure/observability/struc
 import { isJiraAdmin } from '../inventory/boundary';
 
 const publicIncident = (incident: Incident) => ({
+  ...(incident.classification === undefined
+    ? {}
+    : { classification: incident.classification }),
+  severity: incident.severity ?? projectSeverity(incident),
   id: incident.id,
   tenantId: incident.tenantId,
   sourceId: incident.sourceId,
@@ -102,7 +107,8 @@ function services(
       candidates: (ctx, after) => repository.readyInbox(ctx, after),
       enrich: (ctx, inboxId) => incident.process(ctx, { inboxId }),
       jsmReady: (ctx) => jsmReady(ctx.installationId),
-      configured: async (ctx) =>
+      configured: async (ctx, id) =>
+        Boolean(await jsmRepository.existingIntent(ctx, id)) ||
         Boolean(await jsmRepository.configuration(ctx)),
       createJsm: (ctx, id) => jsm.create(ctx, id),
       authoriseRecovery: authoriseConfiguration,
@@ -181,6 +187,7 @@ export function createIncidentHandlers(
                   : uuid(data.after),
               );
               const page = rows.slice(0, 20);
+              const severities = await current.repository.severities(ctx, page);
               const operationRepository = new SqlOperationsRepository(
                 forgeSql,
                 now,
@@ -227,7 +234,12 @@ export function createIncidentHandlers(
                     )
                   : [];
               value = {
-                incidents: page.map(publicIncident),
+                incidents: page.map((incident) =>
+                  publicIncident({
+                    ...incident,
+                    severity: severities.get(incident.id)!,
+                  }),
+                ),
                 next: rows.length > 20 ? rows[19]!.id : null,
                 policies: await current.repository.policies(ctx),
                 jsmLinks: links,

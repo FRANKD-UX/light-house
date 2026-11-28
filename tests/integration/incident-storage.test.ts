@@ -429,3 +429,51 @@ describe('incident v003 SQL adapter simulation', () => {
     );
   });
 });
+
+it('projects original source for legacy manual triage in one bounded tenant-scoped batch without rewriting storage', async () => {
+  const f = await fixture();
+  await f.topology();
+  const entry = await readyInbox(f);
+  const result = await f.incidentService.process(f.ctx, {
+    inboxId: entry.inboxId,
+  });
+  expect(result.kind).toBe('incident');
+  if (result.kind !== 'incident') throw new Error('fixture');
+  const { classification: newClassification, ...legacy } = result.incident;
+  expect(newClassification).toMatchObject({
+    sourceSeverity: '4',
+    effectiveSeverity: '4',
+  });
+  const stored = JSON.stringify(legacy);
+  f.h.sqlite
+    .prepare('UPDATE incidents SET snapshot_json = ? WHERE id = ?')
+    .run(stored, legacy.id);
+  const rows = vi.spyOn(f.db, 'rows');
+  const projection = await f.repository.severities(f.ctx, [legacy]);
+  expect(projection.get(legacy.id)).toEqual({
+    formatVersion: 1,
+    source: '4',
+    effective: null,
+    provenance: 'legacy-source',
+  });
+  expect(
+    rows.mock.calls.filter(([query]) =>
+      query.includes('JOIN incident_evidence'),
+    ),
+  ).toHaveLength(1);
+  expect(
+    f.h.sqlite
+      .prepare('SELECT snapshot_json FROM incidents WHERE id = ?')
+      .get(legacy.id),
+  ).toEqual({ snapshot_json: stored });
+  await expect(
+    f.repository.severities({ ...f.ctx, tenantId: randomUUID() }, [legacy]),
+  ).rejects.toThrow('DENIED');
+  await expect(
+    f.repository.severities(f.ctx, Array(21).fill(legacy)),
+  ).rejects.toThrow('INVALID');
+  f.h.sqlite.prepare('DELETE FROM incident_evidence').run();
+  expect(
+    (await f.repository.severities(f.ctx, [legacy])).get(legacy.id),
+  ).toMatchObject({ source: null, effective: null, provenance: 'unavailable' });
+});

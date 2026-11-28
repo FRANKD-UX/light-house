@@ -1,3 +1,7 @@
+import type {
+  IncidentClassification,
+  SeverityProjection,
+} from './classification';
 import type { NormalisedMonitoringEvent } from '../events/monitoring-event';
 import type { InventoryRecord } from '../inventory/model';
 
@@ -78,6 +82,9 @@ export type SlaDecision =
       readonly reason: 'UNKNOWN_IMPACT' | 'POLICY_GAP' | 'UNMAPPED_SEVERITY';
     };
 export interface Incident {
+  readonly classification?: IncidentClassification;
+  /** Read-only compatibility projection; never written into historical snapshots. */
+  readonly severity?: SeverityProjection;
   readonly id: string;
   readonly installationId: string;
   readonly tenantId: string;

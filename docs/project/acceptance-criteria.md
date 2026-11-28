@@ -409,3 +409,15 @@ Existing tenant isolation, idempotency, no-blind-retry, resource/production/lice
 - [ ] Full exact-runtime validation, new-head CI/publication approval and separately authorised hosted acceptance after implementation.
 
 Six labels are owner-directed; effective-rule/cutover defaults remain proposals. SQL DDL is not planned, but JSON/API format changes are not disguised as mere presentation edits. Resource diagnostic freeze, LH-014 OPEN, tenant/idempotency/closure/resource restrictions remain.
+
+## Implemented approved severity amendment — 2026-11-28
+
+- [x] Owner-approved source-identity effective severity for new incidents; raw source string/fingerprint and original evidence retained.
+- [x] Additive classification/provenance read projections with explicit legacy/unavailable states; bounded original-problem batch lookup for legacy manual triage.
+- [x] Versioned five-entry native priority configuration, no code0 default, common create guard and no admission expansion.
+- [x] Original legacy intent request/configuration/marker continuation, including uncertainty reconciliation and atomic race winner.
+- [x] Descriptive operator labels, independent SLA/lifecycle states, six-level legend/filter/current-page sorting and shared accessible palette across both resources.
+- [ ] New exact-artifact remote publication/CI and authenticated platform validation.
+- [ ] Hosted resource/pending baseline admission, target field/app permissions and separately approved deployment/install/end-to-end/native-theme acceptance.
+
+Local regression/build evidence is in audit and [implementation record](severity-implementation.md). No physical schema/backfill, native closure, dependency remediation, hosted mutation or Sprint6. Existing original audit unchecked implementation items above are superseded only by these dated local completions; hosted gates remain open.

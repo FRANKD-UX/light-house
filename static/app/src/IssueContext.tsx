@@ -1,3 +1,4 @@
+import { IncidentSeverity, SeverityLegend } from './Severity';
 import { useRef, useState } from 'react';
 import { invoke } from '@forge/bridge';
 import {
@@ -68,6 +69,8 @@ export function IssueContext() {
       {current && (
         <>
           <p>Incident {current.incident.id}</p>
+          <IncidentSeverity incident={current.incident} />
+          <SeverityLegend />
           <dl>
             <dt>Creation snapshot</dt>
             <dd>{current.incident.state}</dd>
@@ -96,8 +99,8 @@ export function IssueContext() {
           </dl>
           {current.incident.sla.kind === 'selected' ? (
             <dl>
-              <dt>Priority</dt>
-              <dd>{current.incident.sla.snapshot.priority}</dd>
+              <dt>Contractual deadline duration</dt>
+              <dd>{current.incident.sla.snapshot.durationSeconds} seconds</dd>
               <dt>Warning UTC</dt>
               <dd>{current.incident.sla.snapshot.warningAt}</dd>
               <dt>Deadline UTC</dt>

@@ -1,3 +1,8 @@
+import {
+  classification,
+  projectSeverity,
+  type SeverityProjection,
+} from '../../domain/incidents/classification';
 import type {
   IncidentInventoryPort,
   IncidentRepository,
@@ -37,6 +42,7 @@ function snapshot(ctx: TenantContext, raw: string): Incident {
   uuid(v.correlationId);
   if (!['new', 'manual_triage'].includes(v.state as string))
     throw new IncidentError('INVALID');
+  if (v.classification !== undefined) classification(v.classification);
   return v as unknown as Incident;
 }
 export class SqlIncidentRepository implements IncidentRepository {
@@ -219,6 +225,52 @@ export class SqlIncidentRepository implements IncidentRepository {
     );
     if (rows.length > 1000) throw new IncidentError('NOT_READY');
     return rows.map((r) => JSON.parse(r.evidence_json) as IncidentEvidence);
+  }
+  async severities(
+    ctx: TenantContext,
+    incidents: readonly Incident[],
+  ): Promise<Map<string, SeverityProjection>> {
+    if (incidents.length > 20) throw new IncidentError('INVALID');
+    const result = new Map<string, SeverityProjection>();
+    for (const incident of incidents) {
+      if (
+        incident.installationId !== ctx.installationId ||
+        incident.tenantId !== ctx.tenantId
+      )
+        throw new IncidentError('DENIED');
+      result.set(uuid(incident.id), projectSeverity(incident));
+    }
+    const legacy = incidents.filter(
+      (i) => i.classification === undefined && i.sla.kind === 'manual_triage',
+    );
+    if (!legacy.length) return result;
+    await this.bound(ctx);
+    const rows = await this.db.rows<{
+      incident_id: string;
+      evidence_json: string;
+    }>(
+      `SELECT i.id AS incident_id, e.evidence_json FROM incidents i JOIN incident_evidence e ON e.installation_id = i.installation_id AND e.tenant_id = i.tenant_id AND e.source_id = i.source_id AND e.problem_event_id = i.problem_event_id AND e.external_event_id = i.problem_event_id AND e.kind = ? WHERE i.installation_id = ? AND i.tenant_id = ? AND i.id IN (${legacy.map(() => '?').join(', ')}) LIMIT 21`,
+      ['problem', ctx.installationId, ctx.tenantId, ...legacy.map((i) => i.id)],
+    );
+    if (rows.length > 20) throw new IncidentError('NOT_READY');
+    for (const incident of legacy) {
+      const matches = rows.filter((row) => row.incident_id === incident.id);
+      if (matches.length !== 1) continue;
+      const evidence = object(JSON.parse(matches[0]!.evidence_json));
+      const event = object(evidence.event);
+      if (
+        evidence.sourceId !== incident.sourceId ||
+        evidence.siteId !== incident.impact.siteId ||
+        evidence.uplinkId !== incident.impact.uplinkId ||
+        event.kind !== 'problem' ||
+        event.problemEventId !== incident.problemEventId ||
+        event.externalEventId !== incident.problemEventId ||
+        event.occurredAt !== incident.occurredAt
+      )
+        continue;
+      result.set(incident.id, projectSeverity(incident, event.severity));
+    }
+    return result;
   }
   async list(ctx: TenantContext, after = ''): Promise<Incident[]> {
     await this.bound(ctx);

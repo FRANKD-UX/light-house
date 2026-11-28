@@ -147,7 +147,7 @@ it('does not infer current operations from absent readiness and disables control
   render(<NocBoard {...p} operationsReady={false} busy selectedId={id(1)} />);
   expect(screen.getByText(/Creation snapshots do not establish/)).toBeTruthy();
   expect(screen.queryByText('In progress', { selector: 'strong' })).toBeNull();
-  expect(screen.getByText('P1 — operational-unverified')).toBeTruthy();
+  expect(screen.getByText('SLA operational-unverified')).toBeTruthy();
   const button = screen.getByRole('button', {
     name: 'Open incident ' + id(1),
   }) as HTMLButtonElement;
@@ -259,4 +259,47 @@ it('accepts only bounded same-page current-operation summaries with explicit rea
     },
   ])
     expect(() => incidentOverview({ ...base, ...extra }, id(9))).toThrow();
+});
+
+it('filters and sorts canonical severity on the loaded page, with legacy source explicitly separated from effective severity', () => {
+  const p = props();
+  const original = incident(2);
+  if (original.sla.kind !== 'selected') throw new Error('fixture');
+  const high: PublicIncident = {
+    ...original,
+    sla: {
+      kind: 'selected',
+      snapshot: { ...original.sla.snapshot, severity: '4' },
+    },
+  };
+  p.incidents = [high, incident(1)];
+  render(<NocBoard {...p} />);
+  expect(screen.queryByText(/P1/)).toBeNull();
+  expect(screen.getAllByText('Not separately recorded')).toHaveLength(2);
+  fireEvent.change(
+    screen.getByLabelText(
+      'Severity filter (original source for legacy incidents)',
+    ),
+    { target: { value: '4' } },
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Open incident ' + id(1) }),
+  ).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Open incident ' + id(2) }),
+  ).toBeTruthy();
+  fireEvent.change(
+    screen.getByLabelText(
+      'Severity filter (original source for legacy incidents)',
+    ),
+    { target: { value: 'all' } },
+  );
+  fireEvent.change(screen.getByLabelText('Sort this page'), {
+    target: { value: 'severity' },
+  });
+  expect(
+    screen
+      .getAllByRole('button', { name: /Open incident/ })
+      .map((button) => button.textContent),
+  ).toEqual(['Open incident ' + id(1), 'Open incident ' + id(2)]);
 });
