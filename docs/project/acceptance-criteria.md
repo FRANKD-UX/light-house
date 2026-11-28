@@ -389,3 +389,13 @@ Earlier project creation/visibility blockers are superseded for the discovered t
 - [x] Diagnostic preserves bounded sanitised GraphQL classification/code/auth category/path and stops on explicit authentication rejection;57 diagnostic tests and canonical576 tests/52 files pass.
 - [ ] Actual owner app-resource access and specific corrected-probe failure: saved HTTP200/GraphQL error omitted its rejection details; public schema/control is not owner authentication evidence.
 - [ ] Fresh complete metering and independent pending-state/resource admission gates. No further operator authentication action requested on a guessed cause; all hosted writes remain HOLD.
+
+## POC admission staging proposal — 2026-11-28
+
+- [x] Resource diagnostic frozen at accepted ebbac9b;576 tests/57 diagnostic cases acknowledged without rerun.
+- [x] Reviewed real circular dependencies and supported Console Table data/old-app/known-job evidence routes; documented limits and independent UNKNOWN state.
+- [ ] Owner adoption of separately bounded bootstrap/schema/configuration/event stages; adoption alone grants no mutation or reservation.
+- [ ] Compatible initial-POST fields/searchable marker, native-priority mapping, effective app permissions, scoped complete baseline and numeric resource budgets.
+- [ ] Exact-artifact acknowledgement/deployment/install consent and hosted monitoring-to-JSM/receipt/NOC/context/duplicate acceptance.
+
+Existing tenant isolation, idempotency, no-blind-retry, resource/production/licence/security/release controls remain. Console inspection is operational evidence, not proof of app tenant isolation. No native closure or Sprint6.

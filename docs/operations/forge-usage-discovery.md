@@ -1,5 +1,7 @@
 # Read-only Forge resource preflight
 
+**FROZEN by owner directive — 2026-11-28.** Preserve ebbac9b505a8a25794c41beeb8a588e23d625e0d, its57 diagnostic tests and sanitised private evidence. No further implementation, collector runs, credential requests, authentication mechanisms or diagnostic tests unless a specific confirmed defect requires resolution under applicable scope. Commands and earlier next actions below are historical references, not continuation instructions. Use a complete current Developer Console reading for POC preflight; see the [staged hosted bundle](sprint-5-hosted-authorisation-bundle.md).
+
 ## Corrected probe inspected — current, 2026-11-28
 
 The owner completed the corrected secure probe. Its saved report records capture18:19:17.314UTC/completion18:21:22.904UTC, six requests, last HTTP200, all twelve public resource enum members and GRAPHQL_ERRORS_OR_PARTIAL_DATA. It contains no structured GraphQL rejection details and no verified experimental program. This establishes successful schema reads followed by a GraphQL-level usage-query failure, **not** authenticated private resource access and **not** a proven authentication/authorisation denial. No actual usage/cost/headroom or pending-work baseline was established.

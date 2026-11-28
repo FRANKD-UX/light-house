@@ -1,5 +1,7 @@
 # Sprint 5 hosted POC acceptance proposal
 
+**Current scope/governance proposal — 2026-11-28:** Resource diagnostic is frozen at ebbac9b; no further credentials, auth mechanisms or tests requested. A complete current Developer Console reading is accepted instead. The [staged admission overlay](sprint-5-hosted-authorisation-bundle.md#poc-delivery-staging-proposal--current-2026-11-28) proposes independent SQL Console/old-app baseline inspection, then separately bounded deployment/consent observation, schema/configuration, and the existing≤11-request/one-incident batch. This resolves the circular dependency between newer baseline reads and deployment without converting UNKNOWN to zero. It is not approved, no controls silently waived, no resource reservation or hosted mutation authorised. Older collector-next-action instructions are superseded.
+
 ## Target discovery admission update — current, 2026-11-28
 
 Owner provisioning and independent authenticated connector discovery are complete for the dedicated synthetic company-managed JSM project and its existing incident request type, using Basic IT service management without the full template's Premium requirement. Exact operational IDs remain in owner-only ignored records. Earlier project absence/permissions/unknown-ID next actions below are historical and superseded. Do not repeat provisioning, project discovery or administrator investigation.

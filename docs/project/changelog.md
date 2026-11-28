@@ -289,3 +289,7 @@ Accepted owner-provisioned synthetic company-managed Basic IT service management
 ## 2026-11-28 — Preserve sanitised GraphQL failure evidence
 
 Inspected corrected owner probe: HTTP200/public schema success followed by an unclassified GraphQL usage failure. Fixed external diagnostic evidence loss with bounded classification/code/auth-category/path projection, explicit app-access state, authentication-failure stop and quoted header hints; raw messages and credentials remain excluded. Added12 targeted cases,57 diagnostic tests total; canonical576 tests/52 files and all gates pass. Actual owner failure cannot be reconstructed from the old report, so no additional operator authentication action requested. No app runtime/dependency/manifest/hosted change or resource approval.
+
+## 2026-11-28 — Freeze diagnostics and stage POC admission
+
+Recorded owner freeze at ebbac9b; preserved code/tests/evidence without additional authentication or implementation. Accepted complete current Console metering as alternative. Reviewed real baseline/deployment/schema circularity and supported SQL Table data/job-specific stats limitations. Proposed staged deployment observation, schema/configuration and existing≤11-request/one-incident acceptance; field compatibility and P1Highest/P2High/P3Medium mapping need owner decisions. Prepared incremental publication of four preserved local commits plus this documentation checkpoint, no push. No runtime/test/dependency change, fresh full suite or hosted mutation; all reservations remain unapproved.
