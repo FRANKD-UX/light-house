@@ -34,3 +34,7 @@ A successful deployment may introduce a new major; its actual number must be rea
 | Hosted runtime/context/themes | Unaccepted for the new artifact                                                         |
 
 Official evidence rechecked2026-11-28: [app version rules](https://developer.atlassian.com/platform/forge/versions/), [lint approval flag](https://developer.atlassian.com/platform/forge/cli-reference/lint/), [deploy approval/inspect](https://developer.atlassian.com/platform/forge/cli-reference/deploy/), [version details](https://developer.atlassian.com/platform/forge/cli-reference/version-details/), [installation upgrade](https://developer.atlassian.com/platform/forge/cli-reference/install/). Forge MCP search succeeded and identified exact major-version documentation; exact official pages were reopened. These establish supported procedures, not authority to execute them.
+
+## Final prepared procedure — 2026-11-28
+
+Investigation accepted; not repeated. The [operator bundle](sprint-5-hosted-authorisation-bundle.md#permission-acknowledgement-deployment-and-upgrade--three-separate-decisions) contains exact separate acknowledgement/lint, DEVELOPMENT deployment and existing-installation upgrade commands, with reviewed interactive scope consent and privately confirmed site/actual new major. None has been executed. No --no-verify or --confirm-scopes. Source candidate119c972 is now published with its own successfulCI; platform approval/official managed package and native acceptance are still separate.

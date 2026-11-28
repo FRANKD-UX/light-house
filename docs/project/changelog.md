@@ -270,3 +270,10 @@ Reconciled authoritative local-versus-remote/hosted status, preserved historical
 - Diagnosed MAJOR_VERSION_RULE as three added scopes versus deployed Development major4;0 errors/0 warnings/1 approval. No rule approval, permission edit or deployment.
 - Reconciled historical8→12 affected-package count with four SDK parent additions and retained earlier18-package cache-sensitive evidence. Four current audits agree12(5high/7moderate), three advisories; LH-014 OPEN, no dependency edit.
 - Recorded partial scanner/graph coverage, zero-visible-project discovery and minimum synthetic access/provisioning proposal. Prepared20 hosted operations with counts/reservations/stops/evidence; all writes HOLD. Later documentation is locally validated and awaits separate publication approval. No Sprint6.
+
+## 2026-11-28 — Final documentation preservation and operator bundle
+
+- Published exact119c972 as a normal fast-forward; draftPR3 exact-head Validate46149612334 passed519tests/51files and20harness checks. Main unchanged; no merge.
+- Prepared one final hosted operator bundle with exact-source fingerprints, three separate consent/CLI procedures, administrative handoff and resource admission ledger; existing20-operation plan retained.
+- Verified current official allowances/rate limits and dailyusage refresh. Fresh account usage/pending/IDs and Functions/KVS bounds remain UNKNOWN;600SQL is a planning estimate, no hosted execution approval requested.
+- No repeated baseline/project search/local fullsuite or new functionality. All hosted writes HOLD, nativeclosuredisabled, LH-014OPEN, no Sprint6. Later preparation is a local-only checkpoint.

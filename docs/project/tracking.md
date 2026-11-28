@@ -1,5 +1,11 @@
 # Engineering backlog
 
+## Final hosted-readiness checkpoint — 2026-11-28
+
+Exact119c972e8f2aca9da6f2c9f6321065d9938732f5 documentation commit is now remotely preserved; [Validate46149612334](https://github.com/FRANKD-UX/light-house/actions/runs/46149612334) PASSED for that exact head,519tests/51files and20harness checks. PR3 remains DRAFT/unmerged; main unchanged. No runtime/test changes or repeated local full validation in this preparation phase. Earlier current-head/pending-publication entries below are historical.
+
+[One operator bundle](../operations/sprint-5-hosted-authorisation-bundle.md) is prepared; all hosted writes HOLD. Administrative discovery exposes only Atlassian Projects creation, not Jira/JSM project provisioning. No repeated identical Jira project search. One consolidated administrator/counter-capture procedure is provided. Owner confirms fresh usage is unavailable, pending jobs/intents/receipts UNKNOWN and approved SQL reservation NONE. ChatGPT authentication is verified; possible ChatGPT–Codex identity mismatch remains under investigation without a diagnosed cause. No repeat install/auth/discovery. Actual JSM IDs and Functions/KVS bounds remain UNKNOWN, so no final hosted execution approval is requested.600SQL is only a planning estimate. Major acknowledgement/deploy/install separately gated, LH-014OPEN, nativeclosuredisabled, no Sprint6.
+
 ## Remote preservation and readiness — current, 2026-11-28
 
 The exact approved recovery head 1d81253e31178f24eedd1e74fdd6a538452ad9f7 is now published on recovery/sprint-5-poc. [DraftPR3](https://github.com/FRANKD-UX/light-house/pull/3) is OPEN/DRAFT; [Validate46147061118](https://github.com/FRANKD-UX/light-house/actions/runs/46147061118) PASSED for that exact head:519 tests/51 files,20harnesschecks,both UI/backend/local manifest. No merge; maincc82f50 and older draft PR2 unchanged. New local readiness documentation is a separate unpushed artifact; remoteCI evidence does not automatically cover later commits.
