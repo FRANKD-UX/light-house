@@ -1,5 +1,11 @@
 # Product requirements — baseline 2026-11-24
 
+## Owner severity amendment — current, 2026-11-28
+
+Operator incident severity uses the Zabbix-aligned0–5 labels Not classified, Information, Warning, Average, High and Disaster. P1/P2/P3 are rejected as operator incident classification; existing persistence/API/SLA target keys are retained for compatibility pending reviewed implementation. Source severity, effective incident severity, native Jira priority and contractual SLA timing are independent. Preserve original source severity, historical policy/version/deadline/receipt/intent data and all admission/tenant/idempotency controls.
+
+The [compatibility audit and implementation proposal](severity-compatibility-audit.md) found no universal reverse mapping from P tiers to six severity levels, no existing six-level effective-classification algorithm, and a three-slot JSM configuration that cannot express the requested native map. The proposed new-incident source-identity rule, additive JSON/DTO formats, v2 JSM map and legacy-intent cutover remain design decisions, not executed changes. No SQL DDL is proposed. Prior P1→Highest/P2→High/P3→Medium operator mapping is superseded. The native map is Disaster→Highest, High→High, Average→Medium, Warning→Low, Information→Lowest; Not classified requires classification. Mapping alone grants no incident admission. No new categorical Information/Warning rule or escalation is silently introduced.
+
 Owner-approved scope: Light House, an ISP incident orchestration app on Atlassian Forge and JSM, for NOC engineers/managers, infrastructure engineers and support teams. Codegeist 2026 category is Apps for Specialized Industries. Release target 19 December; submission 22 December 2026 22:00 SAST.
 
 ## Functional contract

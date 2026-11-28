@@ -1,5 +1,7 @@
 # Deterministic SLA policy design
 
+**Owner terminology amendment — 2026-11-28:** Use six descriptive Zabbix-aligned severities in operator surfaces. The legacy P1/P2/P3 policy targets and persisted snapshots below remain compatibility identifiers, not universal severity labels or Jira priorities. Preserve all timing calculations, effective dates, selected policy versions and historical snapshots. Current impact calculation selects affected tiers/confidence, not a six-level effective severity. The [compatibility proposal](../project/severity-compatibility-audit.md) recommends a separately reviewed source-based effective rule for new incidents and a distinct versioned Jira mapping. No algorithm, policy, migration or historical classification change is executed.
+
 Design only; no engine in Sprint 0. Proposed 24/7 elapsed-time model requires owner review under ADR-0009. Priorities P1, P2 and P3 have ISP/tier-specific positive integer deadline durations, configurable warning offsets and explicit source severity/impact priority mapping. Synthetic examples (not contracts): P1 60 minutes/warn 45 minutes, P2 240/warn 180, P3 1440/warn 1080 after start.
 
 A published policy version has effective-from UTC, optional exclusive effective-until, priority mapping, each duration/warning offset, unknown-impact rule and publication actor. Reject overlaps, gaps without a declared fallback, unknown priorities, nonfinite/negative durations and warnings outside `0 <= warningOffset < deadlineDuration`. Once published, create a new version instead of editing it.

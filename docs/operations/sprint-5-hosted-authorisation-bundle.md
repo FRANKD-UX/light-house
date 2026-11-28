@@ -1,5 +1,9 @@
 # DEVELOPMENT POC operator approval bundle
 
+## Severity amendment overrides prior mapping proposal — 2026-11-28
+
+Owner rejects P1/P2/P3 as operator severity. The earlier three-tier native mapping proposal below is **SUPERSEDED**, not approved for configuration. Use the [severity compatibility audit](../project/severity-compatibility-audit.md) before implementation: the requested six descriptive levels/five Jira priorities require explicit classification provenance and an integration format change; existing SLA target keys/history remain intact. No source3/4/5-to-legacy-tier equivalence is assumed. New-incident effective-rule and legacy-intent cutover decisions are still proposed. Runtime amendment must receive its own exact-artifact validation/publication/deployment review before the hosted demonstration. All staged baseline/resource/major-version/consent gates remain; diagnostic freeze, LH-014 OPEN and native closure restrictions unchanged. No hosted operation or reservation is approved.
+
 ## POC delivery staging proposal — current, 2026-11-28
 
 **Diagnostic scope FROZEN at ebbac9b505a8a25794c41beeb8a588e23d625e0d.** Preserve code,57 diagnostic tests and sanitised private evidence; no further implementation, authentication mechanism, credential request or collector run. Reopen only for a specific confirmed defect under applicable scope. A complete current Developer Console reading is an accepted alternative to automation. This is a proposed amendment to admission sequencing, not hosted authority or a resource reservation. Older diagnostic next-action instructions below are superseded.

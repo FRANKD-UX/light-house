@@ -399,3 +399,13 @@ Earlier project creation/visibility blockers are superseded for the discovered t
 - [ ] Exact-artifact acknowledgement/deployment/install consent and hosted monitoring-to-JSM/receipt/NOC/context/duplicate acceptance.
 
 Existing tenant isolation, idempotency, no-blind-retry, resource/production/licence/security/release controls remain. Console inspection is operational evidence, not proof of app tenant isolation. No native closure or Sprint6.
+
+## Severity terminology amendment — 2026-11-28
+
+- [x] Bounded compatibility audit and proposed implementation, including lowercase legacy columns, configurable tier semantics, direct/manual create paths, historical intent cutover and both UI resources.
+- [x] Existing targeted severity/SLA/JSM/receipt/context/NOC/persistence regressions:205 tests/16 files pass, no implementation changes.
+- [ ] Reviewed new-incident effective-severity rule, additive JSON/DTO/JSM format changes and legacy continuation disposition; no historical rewrite.
+- [ ] Descriptive labels/accessible palette across supported interfaces, no operator P codes or mapping-only admission, unchanged source fingerprints/times/policies/receipts.
+- [ ] Full exact-runtime validation, new-head CI/publication approval and separately authorised hosted acceptance after implementation.
+
+Six labels are owner-directed; effective-rule/cutover defaults remain proposals. SQL DDL is not planned, but JSON/API format changes are not disguised as mere presentation edits. Resource diagnostic freeze, LH-014 OPEN, tenant/idempotency/closure/resource restrictions remain.

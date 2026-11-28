@@ -1,5 +1,9 @@
 # Engineering backlog
 
+## Severity compatibility audit — current, 2026-11-28
+
+Owner rejects operator-facing P tiers and directs six Zabbix severity labels. [Bounded compatibility audit](severity-compatibility-audit.md) completed at d813ec4: legacy P codes are policy/persistence/API identifiers with configurable semantics, not a fixed six-level mapping.205 existing tests/16 files pass; no runtime/test/schema/API/dependency change. Complete amendment needs reviewed classification provenance and versioned native mapping; operator label changes alone cannot implement five Jira priorities. Prior three-tier native mapping proposal is superseded. Effective source-identity default and legacy cutover await owner review. No Sprint6; resource diagnostic frozen, native closure disabled, LH-014 OPEN, all hosted/publication/resource gates retained.
+
 ## POC delivery focus; resource diagnostic frozen — current, 2026-11-28
 
 Owner accepts ebbac9b/576 tests and freezes the resource diagnostic,57 tests and evidence. Do not resume implementation/auth/credential requests. Complete current Developer Console metering is accepted. [Staged approval proposal](../operations/sprint-5-hosted-authorisation-bundle.md#poc-delivery-staging-proposal--current-2026-11-28) addresses circular baseline/deploy/schema requirements with independent SQL Table data and old-app reads, a separately bounded bootstrap observation stage, schema/configuration and existing≤11-request/one-incident acceptance. No stage/budget approved; unbounded background work still stops execution. Prior diagnostic-next-action text below is superseded. Gateway fields, native-priority mapping, app principal permissions and independent pending-work evidence remain POC gates. Incremental normal-push proposal covers four local commits plus this documentation checkpoint; PR3 remains draft at119c972, no push/merge. LH-014 OPEN, native closure disabled, no Sprint6.

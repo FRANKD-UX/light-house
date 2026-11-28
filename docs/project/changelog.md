@@ -293,3 +293,7 @@ Inspected corrected owner probe: HTTP200/public schema success followed by an un
 ## 2026-11-28 — Freeze diagnostics and stage POC admission
 
 Recorded owner freeze at ebbac9b; preserved code/tests/evidence without additional authentication or implementation. Accepted complete current Console metering as alternative. Reviewed real baseline/deployment/schema circularity and supported SQL Table data/job-specific stats limitations. Proposed staged deployment observation, schema/configuration and existing≤11-request/one-incident acceptance; field compatibility and P1Highest/P2High/P3Medium mapping need owner decisions. Prepared incremental publication of four preserved local commits plus this documentation checkpoint, no push. No runtime/test/dependency change, fresh full suite or hosted mutation; all reservations remain unapproved.
+
+## 2026-11-28 — Audit descriptive severity compatibility
+
+Recorded owner-directed Zabbix-aligned operator terminology and separated source/effective severity, native Jira priority and contractual SLA targets. Audited legacy domain/SQL/JSON/API/UI/tests/docs dependencies; no destructive replacement or runtime change. Prior three-tier native mapping superseded. Proposed compatible presentation plus reviewed versioned classification/JSM mapping and historical intent cutover.205 existing targeted regressions/16 files pass; no new tests, full-suite rerun, dependencies, DDL, publication or hosted mutation. Resource diagnostic remains frozen; LH-014/native closure/release gates retained.
