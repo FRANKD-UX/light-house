@@ -368,3 +368,18 @@ The earlier393-test checklist is historical. Explicit same-team reassignment, cu
 ## Resource preflight tooling — 2026-11-28
 
 Prepared external read-only resource collection with mocked-response tests; live owner authentication, exact experimental header, remaining resource mappings/units and platform pagination behaviour remain unverified. [Setup and evidence contract](../operations/forge-usage-discovery.md) distinguish all-site/all-environment, owner-verified DEVELOPMENT and verified-site scopes. Coverage percentages retain the existing application-only scope; diagnostic mocks do not establish hosted usage or Jira acceptance. Costs/data-through and pending jobs/intents/receipts UNKNOWN. Proposed600SQL remains unapproved. Organisation-controlled space-creation denial does not prove project absence. No hosted acceptance gate is newly passed, no native closure, no Sprint6.
+
+## JSM target evidence transfer — 2026-11-28
+
+- [x] Dedicated synthetic project provisioned by owner with company-managed Basic IT service management; no duplicate or paid upgrade initiated by agent.
+- [x] Independent authenticated ChatGPT project/desk/request-type/request-field/Jira-issue metadata discovery transferred by owner; exact IDs retained privately. This is connector evidence, not Forge app acceptance.
+- [x] Read-only Forge CLI metadata identifies the existing DEVELOPMENT environment; private usage configuration prepared without credentials.
+- [ ] Gateway priority/four-field request compatibility and marker search, approved native-priority mapping, effective Forge principal access after installation consent.
+- [ ] Owner-local authenticated schema/resource discovery and fresh DEVELOPMENT/all-environment metering, data-through/allowance/delay bounds where available.
+- [ ] Independent pending jobs/intents/receipts/reservations and approved SQL/Functions/KVS envelope; source/schema/event/incident authority and hosted end-to-end demonstration.
+
+Earlier project creation/visibility blockers are superseded for the discovered target. No native create/notification/closure or hosted acceptance gate is claimed; native closure remains disabled and LH-014 OPEN.
+
+- [x] Public schema verifies all seven requested metric identifiers, response types and grouping; no owner authentication or usage inferred.
+- [x] Confirmed external diagnostic query/route issues remediated;45 diagnostic mocks and canonical564 tests/52 files pass.
+- [ ] Corrected owner-local app-resource access, exact experimental program, actual returned units and full fresh usage; original run denied.

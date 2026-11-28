@@ -102,8 +102,12 @@ function harness(
     const request = JSON.parse(String(options.body)) as RequestBody;
     const replacement = override?.(request, starts.length);
     if (replacement) return replacement;
-    if (request.query.includes('query UsageSchema'))
-      return response({ data: schema });
+    if (request.query.includes('query UsageSchema')) {
+      const alias = (['filters', 'groups', 'flat', 'grouped'] as const).find(
+        (key) => request.query.includes(`${key}: __type`),
+      )!;
+      return response({ data: { [alias]: schema[alias] } });
+    }
     if (request.query.includes('query UsageResourceEnum'))
       return response({
         data: {
@@ -146,13 +150,15 @@ describe('owner-operated Forge resource discovery (mocked)', () => {
       expect(report[field]).toBe('UNKNOWN');
     expect(report.estimates).toEqual([]);
   });
-  it('uses only the token-authenticated site gateway with no redirects or mutations', async () => {
+  it('uses only the documented usage gateway with no redirects, fallback or mutations', async () => {
     const h = harness();
     await collectUsage(config, credentials, h);
     for (const [url, init] of h.fetcher.mock.calls) {
-      expect(url).toBe('https://synthetic.atlassian.net/gateway/api/graphql');
+      expect(url).toBe('https://api.atlassian.com/graphql');
       expect(init.redirect).toBe('error');
       const request = JSON.parse(String(init.body));
+      if (request.query.includes('__type('))
+        expect((request.query.match(/__type\(/g) ?? []).length).toBe(1);
       if (request.variables.filters)
         expect(request.variables.appId).toBe(config.appId);
       expect(JSON.parse(String(init.body)).query).not.toMatch(/\bmutation\b/);
@@ -170,7 +176,7 @@ describe('owner-operated Forge resource discovery (mocked)', () => {
     );
     expect(result.status).toBe('SCHEMA_DISCOVERED_USAGE_NOT_COLLECTED');
     expect(result.supportedResourceIdentifiers).toContain('FUNCTION_COMPUTE');
-    expect(h.fetcher).toHaveBeenCalledTimes(2);
+    expect(h.fetcher).toHaveBeenCalledTimes(5);
   });
   it('does not guess a missing experimental header', async () => {
     const h = harness();
@@ -182,7 +188,7 @@ describe('owner-operated Forge resource discovery (mocked)', () => {
     expect(result.issues).toContainEqual({
       code: 'VERIFIED_EXPERIMENTAL_HEADER_REQUIRED',
     });
-    expect(h.fetcher).toHaveBeenCalledTimes(2);
+    expect(h.fetcher).toHaveBeenCalledTimes(5);
   });
   it('validates configured resource identifiers against the discovered enum', async () => {
     const h = harness();
@@ -258,7 +264,7 @@ describe('owner-operated Forge resource discovery (mocked)', () => {
       h,
     );
     expect(result.issues).toContainEqual({ code: 'SITE_CONTEXT_NOT_VERIFIED' });
-    expect(h.fetcher).toHaveBeenCalledTimes(3);
+    expect(h.fetcher).toHaveBeenCalledTimes(6);
   });
   it('follows every page to an empty terminal page, including short pages', async () => {
     const h = harness((request) => {
@@ -271,7 +277,7 @@ describe('owner-operated Forge resource discovery (mocked)', () => {
     const result = await collectUsage(config, credentials, h);
     expect(result.allEnvironments.functionsCompute.value).toBe('0.2');
     expect(result.development.functionsCompute.value).toBe('0.2');
-    expect(h.fetcher).toHaveBeenCalledTimes(8);
+    expect(h.fetcher).toHaveBeenCalledTimes(11);
   });
   it('discards incomplete totals on page-budget exhaustion', async () => {
     const h = harness((request) => {
@@ -379,6 +385,7 @@ describe('owner-operated Forge resource discovery (mocked)', () => {
       );
       const result = await collectUsage(config, credentials, h);
       expect(h.fetcher).toHaveBeenCalledTimes(1);
+      expect(result.lastHttpStatus).toBe(status);
       expect(result.issues[0].code).toBe(
         status === 429
           ? 'RATE_LIMITED_STOP'
@@ -651,5 +658,68 @@ describe('owner-operated Forge resource discovery (mocked)', () => {
     expect(result.issues).toContainEqual({ code: 'REQUEST_BUDGET_EXHAUSTED' });
     expect(result.requests).toBe(0);
     expect(h.fetcher).not.toHaveBeenCalled();
+  });
+  it('performs only an explicit bounded single-resource access probe without claiming usage completeness', async () => {
+    const h = harness();
+    const result = await collectUsage(
+      { ...config, experimentalApi: undefined, accessProbe: true },
+      credentials,
+      h,
+    );
+    expect(result.status).toBe('ACCESS_PROBE_SUCCEEDED_USAGE_NOT_COLLECTED');
+    expect(result.allEnvironments.functionsCompute.value).toBe('UNKNOWN');
+    expect(h.fetcher).toHaveBeenCalledTimes(6);
+    const usageCalls = h.fetcher.mock.calls
+      .map(([, init]) => JSON.parse(String(init.body)))
+      .filter((call) => call.variables.filters);
+    expect(usageCalls).toHaveLength(1);
+    expect(usageCalls[0].variables.filters.resource).toBe('FUNCTION_COMPUTE');
+    expect(usageCalls[0].variables.filters.page).toBe(1);
+  });
+  it('projects only an exact header hint from an error without retrying or printing the error', async () => {
+    const h = harness((request) =>
+      request.variables.filters
+        ? response({
+            errors: [
+              {
+                message: `Private ${credentials.token}; include X-ExperimentalAPI: VerifiedFixtureBeta.`,
+              },
+            ],
+          })
+        : undefined,
+    );
+    const result = await collectUsage(
+      { ...config, experimentalApi: undefined, accessProbe: true },
+      credentials,
+      h,
+    );
+    expect(result.requiredExperimentalApi).toBe('VerifiedFixtureBeta');
+    expect(result.status).toBe('INCOMPLETE');
+    expect(h.fetcher).toHaveBeenCalledTimes(6);
+    expect(JSON.stringify(result)).not.toContain(credentials.token);
+  });
+  it('never publishes a credential reflected as an experimental header hint', async () => {
+    const h = harness(() =>
+      response({
+        errors: [{ message: 'X-ExperimentalAPI: ReflectedCredential' }],
+      }),
+    );
+    const result = await collectUsage(
+      config,
+      { ...credentials, token: 'ReflectedCredential' },
+      h,
+    );
+    expect(result.requiredExperimentalApi).toBe('UNKNOWN');
+    expect(JSON.stringify(result)).not.toContain('ReflectedCredential');
+  });
+  it('does not expose an encoded credential reflected as a header program', async () => {
+    const token = 'abcabcabc';
+    const encoded = Buffer.from(token).toString('base64');
+    const h = harness(() =>
+      response({ errors: [{ message: `X-ExperimentalAPI: ${encoded}` }] }),
+    );
+    const result = await collectUsage(config, { ...credentials, token }, h);
+    expect(result.requiredExperimentalApi).toBe('UNKNOWN');
+    expect(JSON.stringify(result)).not.toContain(encoded);
   });
 });

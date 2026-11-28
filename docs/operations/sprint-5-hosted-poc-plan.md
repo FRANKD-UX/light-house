@@ -1,5 +1,11 @@
 # Sprint 5 hosted POC acceptance proposal
 
+## Target discovery admission update — current, 2026-11-28
+
+Owner provisioning and independent authenticated connector discovery are complete for the dedicated synthetic company-managed JSM project and its existing incident request type, using Basic IT service management without the full template's Premium requirement. Exact operational IDs remain in owner-only ignored records. Earlier project absence/permissions/unknown-ID next actions below are historical and superseded. Do not repeat provisioning, project discovery or administrator investigation.
+
+The 20-operation sequence remains unchanged. Existing gateway configuration still needs request-level priority and four typed custom fields absent from the transferred request-field list; resolve that gap under separate configuration authority before creation. Connector metadata does not prove Forge application access, and underlying issue-type fields do not establish JSM request fields. App-context verification follows applicable installation consent. The [updated single bundle](sprint-5-hosted-authorisation-bundle.md) records current decisions and independent usage/pending-work gates. No live resource baseline, approved SQL/Functions/KVS budget or hosted write authority exists yet.
+
 Date: 2026-11-28. Prepared during recovery; ALL mutations below are HOLD pending applicable owner approval. No Sprint 6. Local adapted SQLite/mock Jira evidence does not satisfy hosted criteria. Exact target details belong in owner-only records; never guess IDs. Existing installation is last recorded DEVELOPMENT major 4 at source 2b97545; current embedded-context artifact is UNDEPLOYED.
 
 ## Sequence and side effects

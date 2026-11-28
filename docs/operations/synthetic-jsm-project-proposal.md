@@ -1,5 +1,13 @@
 # Synthetic JSM project proposal — reconstructed
 
+## Owner-provisioned target — current, 2026-11-28
+
+**Provisioning is completed by the owner.** The original reconstructed proposal and permission/empty-search evidence below are preserved as history and superseded for target existence/access. Do not provision a duplicate or reopen administrator investigations. Actual target is the dedicated synthetic company-managed JSM project, using Basic IT service management to avoid the full template's Premium requirement. Existing incident request type selected; no custom request type is needed. Independent authenticated ChatGPT project, desk, request type, request field and underlying issue metadata discovery is completed, as transferred by the owner.
+
+Exact site/cloud/project/desk/request/issue/field/option identifiers are in the ignored owner-only target record. Required request fields are summary and description; optional fields cover affected services, attachments, urgency and impact. Native priorities and labels are exposed by underlying Jira creation metadata, which does not prove acceptance through the JSM request endpoint. Do not confuse request-type and issue-type IDs, or Light House SLA classification and native Jira priority.
+
+The existing gateway requires request-level priority and four distinct compatible custom fields for initial marker, warning datetime, deadline datetime and policy reference. Those are not established by the transferred request-field list. Their IDs remain UNKNOWN, and optional enumeration fields cannot substitute for arbitrary marker/policy or datetime fields. Minimum proposed resolution: administrator reviews reuse of compatible existing fields, then separately scoped approval to expose/configure only priority and those four fields on the existing request type, with searchable marker compatibility. If the template cannot support that contract without broader changes, stop for a separate owner decision; no runtime workaround or new request type is authorised here. Forge app access/consent and full hosted acceptance remain outstanding.
+
 Date: 2026-11-28. Reconstructed from recovered Sprint 5 contracts and the owner's requested values; this is not recovery of the lost document. Proposal only, no provisioning authority. Product: Light House. The literal owner-proposed project label below is retained. No real site/cloud/account identifiers belong in this publication candidate.
 
 ## Minimum configuration

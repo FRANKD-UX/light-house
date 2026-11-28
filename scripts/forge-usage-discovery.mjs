@@ -31,14 +31,14 @@ const fail = (code) => {
   throw new UsageError(code);
 };
 const typeRef = 'kind name ofType { kind name ofType { kind name } }';
-const SCHEMA = `query UsageSchema {
- filters: __type(name: "DevConsoleAppResourceUsageFiltersInput") {
-  inputFields { name type { ${typeRef} } }
- }
- groups: __type(name: "DevConsoleGroupBy") { enumValues { name } }
- flat: __type(name: "DevConsoleAppResourceUsageFlatResponse") { fields { name } }
- grouped: __type(name: "DevConsoleAppResourceUsageGroupedResponse") { fields { name } }
-}`;
+const SCHEMA = [
+  `query UsageSchema { filters: __type(name: "DevConsoleAppResourceUsageFiltersInput") {
+    inputFields { name type { ${typeRef} } }
+  } }`,
+  'query UsageSchema { groups: __type(name: "DevConsoleGroupBy") { enumValues { name } } }',
+  'query UsageSchema { flat: __type(name: "DevConsoleAppResourceUsageFlatResponse") { fields { name } } }',
+  'query UsageSchema { grouped: __type(name: "DevConsoleAppResourceUsageGroupedResponse") { fields { name } } }',
+];
 function usageQuery(grouped) {
   return `query LightHouseUsage($appId: ID!, $filters: DevConsoleAppResourceUsageFiltersInput!) {
  ecosystem { devConsole { appResourceUsage(appId: $appId, filters: $filters${grouped ? ', groupBy: ENVIRONMENT_ID' : ''}) {
@@ -161,6 +161,8 @@ export async function collectUsage(
     completedAtUtc: UNKNOWN,
     status: 'INCOMPLETE',
     requests: 0,
+    lastHttpStatus: UNKNOWN,
+    requiredExperimentalApi: UNKNOWN,
     supportedResourceIdentifiers: [],
     environmentAttribution: 'OWNER_VERIFIED_DEVELOPMENT_ID_REQUIRED',
     siteAttribution: 'ALL_SITES',
@@ -192,23 +194,21 @@ export async function collectUsage(
     lastRequest = now();
     report.requests++;
     try {
-      const response = await fetcher(
-        `https://${config.site}/gateway/api/graphql`,
-        {
-          method: 'POST',
-          redirect: 'error',
-          signal: AbortSignal.timeout(15_000),
-          headers: {
-            'Content-Type': 'application/json',
-            'User-Agent': 'ForgeMetricsExportServer/1.0.0',
-            Authorization: `Basic ${Buffer.from(`${credentials.email}:${credentials.token}`).toString('base64')}`,
-            ...(config.experimentalApi
-              ? { 'X-ExperimentalAPI': config.experimentalApi }
-              : {}),
-          },
-          body: JSON.stringify({ query, variables }),
+      const response = await fetcher('https://api.atlassian.com/graphql', {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(15_000),
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'ForgeMetricsExportServer/1.0.0',
+          Authorization: `Basic ${Buffer.from(`${credentials.email}:${credentials.token}`).toString('base64')}`,
+          ...(config.experimentalApi
+            ? { 'X-ExperimentalAPI': config.experimentalApi }
+            : {}),
         },
-      );
+        body: JSON.stringify({ query, variables }),
+      });
+      report.lastHttpStatus = response.status;
       if (!response.ok) {
         if ([401, 403, 429].includes(response.status) || response.status >= 500)
           halted = true;
@@ -221,6 +221,28 @@ export async function collectUsage(
         );
       }
       const data = await jsonBody(response);
+      if (Array.isArray(data.errors)) {
+        for (const error of data.errors) {
+          const hint =
+            typeof error?.message === 'string'
+              ? error.message.match(
+                  /\bX-ExperimentalAPI\s*:\s*([A-Za-z][A-Za-z0-9_-]{0,99})(?=[\s"'`.,;)]|$)/i,
+                )?.[1]
+              : undefined;
+          if (
+            hint &&
+            ![
+              credentials.token,
+              credentials.email,
+              Buffer.from(credentials.token).toString('base64'),
+              Buffer.from(`${credentials.email}:${credentials.token}`).toString(
+                'base64',
+              ),
+            ].some((secret) => hint.includes(secret))
+          )
+            report.requiredExperimentalApi = hint;
+        }
+      }
       if (
         data.errors !== undefined &&
         (!Array.isArray(data.errors) || data.errors.length)
@@ -343,7 +365,18 @@ export async function collectUsage(
       fail('OWNER_CREDENTIALS_REQUIRED');
     if (config.developmentEnvironmentVerified === true)
       report.environmentAttribution = 'OWNER_VERIFIED_DEVELOPMENT_ID';
-    const schema = await request(SCHEMA);
+    const schema = {};
+    for (const query of SCHEMA) {
+      Object.assign(schema, await request(query));
+      if (
+        query === SCHEMA[0] &&
+        (!Array.isArray(schema.filters?.inputFields) ||
+          !['resource', 'interval', 'page', 'contextAris'].every((name) =>
+            schema.filters.inputFields.some((field) => field.name === name),
+          ))
+      )
+        fail('UNSUPPORTED_SCHEMA');
+    }
     const fields = schema.filters?.inputFields;
     if (
       !Array.isArray(fields) ||
@@ -386,6 +419,23 @@ export async function collectUsage(
     }
     if (config.discoveryOnly === true) {
       report.status = 'SCHEMA_DISCOVERED_USAGE_NOT_COLLECTED';
+      return report;
+    }
+    if (config.accessProbe === true) {
+      if (!report.supportedResourceIdentifiers.includes('FUNCTION_COMPUTE'))
+        fail('UNSUPPORTED_RESOURCE_TYPE');
+      const data = await request(usageQuery(false), {
+        appId: config.appId,
+        filters: { resource: 'FUNCTION_COMPUTE', interval, page: 1 },
+      });
+      const value = data.ecosystem?.devConsole?.appResourceUsage;
+      if (
+        value?.error !== null ||
+        value.__typename !== 'DevConsoleAppResourceUsageFlatResponse' ||
+        !Array.isArray(value.resourceUsage)
+      )
+        fail('API_ERROR_OR_UNEXPECTED_SHAPE');
+      report.status = 'ACCESS_PROBE_SUCCEEDED_USAGE_NOT_COLLECTED';
       return report;
     }
     if (!config.experimentalApi) fail('VERIFIED_EXPERIMENTAL_HEADER_REQUIRED');
@@ -522,11 +572,13 @@ export async function main(
 ) {
   if (args.length === 1 && args[0] === '--help')
     return {
-      help: 'node scripts/forge-usage-discovery.mjs --config <owner-only non-secret JSON path> [--discover]; see docs/operations/forge-usage-discovery.md',
+      help: 'node scripts/forge-usage-discovery.mjs --config <owner-only non-secret JSON path> [--discover|--verify-access]; see docs/operations/forge-usage-discovery.md',
     };
   try {
     if (!(
-      (args.length === 2 || (args.length === 3 && args[2] === '--discover')) &&
+      (args.length === 2 ||
+        (args.length === 3 &&
+          ['--discover', '--verify-access'].includes(args[2]))) &&
       args[0] === '--config'
     ))
       fail('INVALID_ARGUMENTS');
@@ -535,6 +587,7 @@ export async function main(
     const config = {
       ...JSON.parse(file.toString('utf8')),
       discoveryOnly: args[2] === '--discover',
+      accessProbe: args[2] === '--verify-access',
     };
     validate(config);
     const email = await prompt('App owner email (hidden)');
@@ -561,6 +614,7 @@ if (
     ![
       'RETURNED_OBSERVATIONS_COMPLETE_METERING_FRESHNESS_UNKNOWN',
       'SCHEMA_DISCOVERED_USAGE_NOT_COLLECTED',
+      'ACCESS_PROBE_SUCCEEDED_USAGE_NOT_COLLECTED',
     ].includes(report.status) &&
     !report.help
   )

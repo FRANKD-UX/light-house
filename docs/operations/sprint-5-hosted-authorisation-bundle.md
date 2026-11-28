@@ -1,5 +1,29 @@
 # DEVELOPMENT POC operator approval bundle
 
+## Current admission update — JSM discovered, 2026-11-28
+
+This update supersedes the project-provisioning/empty-search/administrator-investigation prerequisites in older sections below. **Project provisioning COMPLETED; authenticated connector metadata discovery COMPLETED; Forge principal access OUTSTANDING; live resource collection OUTSTANDING; hosted end-to-end acceptance OUTSTANDING.** No duplicate project, new request type or paid upgrade. Exact target identifiers/options live only in the ignored owner-only target record; the published bundle uses no site-specific IDs.
+
+The selected existing incident request type belongs to the owner-provisioned company-managed synthetic project using Basic IT service management. The supplied request metadata requires summary/description and offers affected services/attachments/urgency/impact. Underlying Jira incident priority/labels are separate metadata. Gateway review confirms request-level priority and four custom fields are mandatory in the current contract; they are not established by the transferred request-field list. Metadata verification must continue to fail closed. Proposed minimal configuration decision: review reuse, then approve only the necessary priority plus marker/policy text and warning/deadline datetime availability on the existing request type, with marker search compatibility. No field creation/configuration or runtime remediation is executed or authorised by this evidence transfer.
+
+| Admission evidence                                              | Current status                                                                         |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Synthetic project/desk/request type and connector discovery     | Completed; owner evidence transfer, exact IDs private                                  |
+| Existing Forge app effective project/request-type/create access | Outstanding after scoped consent; connector access is not app access                   |
+| Gateway-required request fields and marker search               | Compatibility gap; field IDs and native request availability unverified                |
+| Native priority mapping from Light House P1/P2/P3               | Owner mapping decision outstanding; no automatic urgency/impact translation            |
+| DEVELOPMENT environment identity                                | Verified by authenticated read-only Forge CLI; private configuration prepared          |
+| Usage schema/header/remaining metric identifiers and units      | Public enum verified; original owner run denied; corrected secure access probe pending |
+| Fresh DEVELOPMENT and all-environment usage                     | UNKNOWN; no new live resource report                                                   |
+| Meter data-through, effective allowance and delayed usage bound | UNKNOWN; no zero/delay assumption                                                      |
+| Pending jobs/intents/receipts, outstanding reservations         | UNKNOWN; independent operational evidence required                                     |
+| SQL / Functions / KVS admission                                 | NONE approved; 600 SQL proposed, Functions/KVS bounds unresolved                       |
+| New official deployment package/version                         | UNBUILT/UNVERIFIED; source candidate remains frozen 119c972                            |
+
+Use the existing 20-operation plan: steps 1–2 still require resource/pending-work evidence; steps 3–5 retain separate major acknowledgement, deployment and installation consent; configuration and payload compatibility must be resolved before steps 8–13 can admit a native create. App-context read checks after consent must establish project/desk/request-type visibility, create-request entitlement/restrictions and relevant Jira read/search/edit access without creating a connector test incident. No additional scopes are proposed. Existing read:jira-work/storage:app/read:servicedesk-request/write:servicedesk-request/write:jira-work declarations and their consent implications are unchanged.
+
+Minimum remaining owner decisions, in order: (1) resolve the narrowly described existing gateway field availability and approve the native-priority mapping, with a separately reviewed alternative only if required; (2) once metering/pending-work/delayed-usage and worst-case SQL/Functions/KVS evidence is complete, approve one explicit resource envelope; (3) approve the frozen artifact/risk disposition, major acknowledgement, deployment, installation consent, applicable schema/source/mapping changes and bounded event/incident limits as distinct rows of the existing single bundle. No blanket conditional authority is inferred. Owner-local API authentication is a prerequisite input, not a request to send credentials or approve the 600 estimate. Native closure remains disabled; all current hosted writes HOLD.
+
 Prepared 2026-11-28. Status: **PREPARED, NOT ADMITTED FOR EXECUTION**. This is one consolidated bundle for the existing Sprint 5 POC, referencing the [20-operation plan](sprint-5-hosted-poc-plan.md#current-20-operation-admission-envelope--2026-11-28). It neither recreates that plan nor approves any hosted mutation. No Sprint 6, production, merge or native closure. Do not request final hosted execution approval until the UNKNOWN prerequisites below are resolved or explicitly bounded.
 
 ## Frozen source and publication evidence
