@@ -364,3 +364,7 @@ The earlier393-test checklist is historical. Explicit same-team reassignment, cu
 - [ ] Native embedded module/context compatibility, Jira and tenant permission denials, theme/accessibility/layout and installation isolation.
 - [ ] Concrete enforcement/preflight/causal native confirmation, bypass prevention and guarded closure.
 - [ ] Scheduled warnings/native SLA reconciliation, full remaining UI/directory/recovery functionality and mandatory release/CI/security/licence/publication gates.
+
+## Resource preflight tooling — 2026-11-28
+
+Prepared external read-only resource collection with mocked-response tests; live owner authentication, exact experimental header, remaining resource mappings/units and platform pagination behaviour remain unverified. [Setup and evidence contract](../operations/forge-usage-discovery.md) distinguish all-site/all-environment, owner-verified DEVELOPMENT and verified-site scopes. Coverage percentages retain the existing application-only scope; diagnostic mocks do not establish hosted usage or Jira acceptance. Costs/data-through and pending jobs/intents/receipts UNKNOWN. Proposed600SQL remains unapproved. Organisation-controlled space-creation denial does not prove project absence. No hosted acceptance gate is newly passed, no native closure, no Sprint6.

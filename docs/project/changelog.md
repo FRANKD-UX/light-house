@@ -277,3 +277,7 @@ Reconciled authoritative local-versus-remote/hosted status, preserved historical
 - Prepared one final hosted operator bundle with exact-source fingerprints, three separate consent/CLI procedures, administrative handoff and resource admission ledger; existing20-operation plan retained.
 - Verified current official allowances/rate limits and dailyusage refresh. Fresh account usage/pending/IDs and Functions/KVS bounds remain UNKNOWN;600SQL is a planning estimate, no hosted execution approval requested.
 - No repeated baseline/project search/local fullsuite or new functionality. All hosted writes HOLD, nativeclosuredisabled, LH-014OPEN, no Sprint6. Later preparation is a local-only checkpoint.
+
+## 2026-11-28 — Owner-operated Forge usage diagnostic
+
+Prepared external read-only GraphQL resource discovery, exact-unit/decimal observation reporting, environment and verified-site attribution, bounded pagination/rate/timeouts and hidden local credential prompts. Added mocked success/failure/security tests. No runtime, dependency, schema or manifest edit. Documented unresolved experimental program/resource mappings and absent live authentication evidence, partial Console observations and the organisation-controlled JSM creation restriction. Native closure and hosted mutation hold unchanged. New work remains local pending publication authority.
