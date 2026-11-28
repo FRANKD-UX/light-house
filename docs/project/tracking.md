@@ -1,5 +1,9 @@
 # Engineering backlog
 
+## Resource probe evidence limitation — current, 2026-11-28
+
+Corrected owner probe completed with six requests/HTTP200/public schema discovery, followed by GraphQL usage errors. Specific error metadata was discarded by the prior diagnostic; no authenticated app access or exact authentication/authorisation failure is proven. Fixed evidence projection and stop rules locally;576 tests/52 files including57 diagnostic tests and canonical gates pass. No new operator authentication action requested until actual failure evidence can be established; no inferred token/account/scope/header fix. [Current diagnostic evidence](../operations/forge-usage-discovery.md) and existing approval bundle retain all resource/operational/consent gates. JSM provisioning/discovery remain complete. Application runtime and dependencies unchanged; SQL reservation NONE, native closure disabled, LH-014 OPEN, no Sprint6 or hosted writes.
+
 ## JSM target discovered; resource admission pending — current, 2026-11-28
 
 The owner has provisioned the dedicated synthetic company-managed Jira Service Management project using Basic IT service management, avoiding the full template's Premium requirement. Owner-transferred independent authenticated ChatGPT discovery confirms project/desk association, existing incident request type, required/optional request fields and underlying Jira issue metadata. Project provisioning and connector metadata discovery are **COMPLETED**. Earlier empty searches, creation-permission restrictions and identity-investigation blockers below are historical and superseded for this target. Do not create another project, repeat discovery or restart administrator investigations.

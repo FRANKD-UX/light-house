@@ -383,3 +383,9 @@ Earlier project creation/visibility blockers are superseded for the discovered t
 - [x] Public schema verifies all seven requested metric identifiers, response types and grouping; no owner authentication or usage inferred.
 - [x] Confirmed external diagnostic query/route issues remediated;45 diagnostic mocks and canonical564 tests/52 files pass.
 - [ ] Corrected owner-local app-resource access, exact experimental program, actual returned units and full fresh usage; original run denied.
+
+## GraphQL access evidence — 2026-11-28
+
+- [x] Diagnostic preserves bounded sanitised GraphQL classification/code/auth category/path and stops on explicit authentication rejection;57 diagnostic tests and canonical576 tests/52 files pass.
+- [ ] Actual owner app-resource access and specific corrected-probe failure: saved HTTP200/GraphQL error omitted its rejection details; public schema/control is not owner authentication evidence.
+- [ ] Fresh complete metering and independent pending-state/resource admission gates. No further operator authentication action requested on a guessed cause; all hosted writes remain HOLD.

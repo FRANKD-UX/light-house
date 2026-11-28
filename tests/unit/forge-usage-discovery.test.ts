@@ -722,4 +722,170 @@ describe('owner-operated Forge resource discovery (mocked)', () => {
     expect(result.requiredExperimentalApi).toBe('UNKNOWN');
     expect(JSON.stringify(result)).not.toContain(encoded);
   });
+  it.each(['UNAUTHENTICATED', 'API_TOKEN', 'OAUTH'])(
+    'retains a rejected auth category %s without claiming owner identity',
+    async (category) => {
+      const h = harness((request) =>
+        request.variables.filters
+          ? response({
+              errors: [
+                {
+                  message: `Auth category: ${category} is not allowed in service dev_console_legacy_graphql`,
+                  extensions: { classification: 'IncorrectAuthException' },
+                  path: ['ecosystem', 'devConsole', 'appResourceUsage'],
+                },
+              ],
+            })
+          : undefined,
+      );
+      const result = await collectUsage(
+        { ...config, accessProbe: true },
+        credentials,
+        h,
+      );
+      expect(result.appResourceAccess).toBe('REJECTED');
+      expect(result.graphqlErrors).toContainEqual({
+        classification: 'IncorrectAuthException',
+        code: 'UNKNOWN',
+        authCategory: category,
+        reason: 'AUTH_CATEGORY_REJECTED',
+        errorSource: 'UNKNOWN',
+        upstreamStatusCode: 'UNKNOWN',
+        path: ['ecosystem', 'devConsole', 'appResourceUsage'],
+      });
+      expect(result.lastHttpStatus).toBe(200);
+      expect(result.allEnvironments.functionsCompute.value).toBe('UNKNOWN');
+      expect(h.fetcher).toHaveBeenCalledTimes(6);
+      expect(JSON.stringify(result)).not.toContain('is not allowed in service');
+    },
+  );
+  it('keeps query validation distinct from authentication', async () => {
+    const h = harness(() =>
+      response({
+        errors: [
+          {
+            message: credentials.token,
+            extensions: {
+              classification: 'ValidationError',
+              errorSource: 'GRAPHQL_GATEWAY',
+            },
+          },
+        ],
+      }),
+    );
+    const result = await collectUsage(config, credentials, h);
+    expect(result.appResourceAccess).toBe('UNVERIFIED');
+    expect(result.graphqlErrors[0]).toMatchObject({
+      classification: 'ValidationError',
+      reason: 'QUERY_VALIDATION',
+      errorSource: 'GRAPHQL_GATEWAY',
+    });
+    expect(JSON.stringify(result)).not.toContain(credentials.token);
+  });
+  it.each([
+    ['FORBIDDEN', 'AUTHORIZATION_DENIED'],
+    ['UNAUTHENTICATED', 'AUTHENTICATION_REQUIRED'],
+  ])('classifies explicit gateway code %s', async (code, reason) => {
+    const h = harness(() =>
+      response({ errors: [{ extensions: { code, statusCode: 403 } }] }),
+    );
+    const result = await collectUsage(config, credentials, h);
+    expect(result.graphqlErrors[0]).toMatchObject({
+      code,
+      reason,
+      upstreamStatusCode: 403,
+    });
+    expect(result.appResourceAccess).toBe('REJECTED');
+  });
+  it('redacts credential-bearing metadata and unknown path components', async () => {
+    const token = 'ReflectedCredential';
+    const h = harness(() =>
+      response({
+        errors: [
+          {
+            message: `Auth category: ${token} is not allowed`,
+            extensions: {
+              classification: token,
+              code: Buffer.from(token).toString('base64'),
+              errorSource: token,
+            },
+            path: ['ecosystem', token, 'https://private.example/'],
+          },
+        ],
+      }),
+    );
+    const result = await collectUsage(config, { ...credentials, token }, h);
+    expect(result.graphqlErrors[0]).toMatchObject({
+      classification: 'UNKNOWN',
+      code: 'UNKNOWN',
+      authCategory: 'UNKNOWN',
+      errorSource: 'UNKNOWN',
+      path: ['ecosystem', 'UNKNOWN', 'UNKNOWN'],
+    });
+    expect(JSON.stringify(result)).not.toContain(token);
+    expect(JSON.stringify(result)).not.toContain('private.example');
+  });
+  it('bounds projected errors and never exports raw messages', async () => {
+    const h = harness(() =>
+      response({
+        errors: Array.from({ length: 30 }, () => ({
+          message: credentials.token,
+          extensions: { classification: 'DataFetchingException' },
+        })),
+      }),
+    );
+    const result = await collectUsage(config, credentials, h);
+    expect(result.graphqlErrors).toHaveLength(16);
+    expect(result.appResourceAccess).toBe('UNVERIFIED');
+    expect(JSON.stringify(result)).not.toContain(credentials.token);
+  });
+  it('extracts a quoted header program without retrying', async () => {
+    const h = harness(() =>
+      response({
+        errors: [{ message: 'Supply X-ExperimentalAPI: "QuotedFixtureBeta"' }],
+      }),
+    );
+    const result = await collectUsage(config, credentials, h);
+    expect(result.requiredExperimentalApi).toBe('QuotedFixtureBeta');
+    expect(h.fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('marks successful private query access separately from metering completeness', async () => {
+    const h = harness();
+    const result = await collectUsage(
+      { ...config, accessProbe: true },
+      credentials,
+      h,
+    );
+    expect(result.appResourceAccess).toBe('ALLOWED_FOR_QUERY');
+    expect(result.graphqlErrors).toEqual([]);
+    expect(result.allEnvironments.functionsCompute.value).toBe('UNKNOWN');
+  });
+  it('halts all later metric requests after an explicit GraphQL auth rejection', async () => {
+    const h = harness((request) =>
+      request.variables.filters
+        ? response({ errors: [{ extensions: { code: 'FORBIDDEN' } }] })
+        : undefined,
+    );
+    const result = await collectUsage(config, credentials, h);
+    expect(result.appResourceAccess).toBe('REJECTED');
+    expect(h.fetcher).toHaveBeenCalledTimes(6);
+    expect(result.status).toBe('INCOMPLETE');
+  });
+  it('halts collection when error diagnostics exceed the projection bound', async () => {
+    const h = harness((request) =>
+      request.variables.filters
+        ? response({
+            errors: Array.from({ length: 17 }, () => ({
+              extensions: { classification: 'DataFetchingException' },
+            })),
+          })
+        : undefined,
+    );
+    const result = await collectUsage(config, credentials, h);
+    expect(result.graphqlErrors).toHaveLength(16);
+    expect(result.graphqlErrorsTruncated).toBe(true);
+    expect(result.appResourceAccess).toBe('UNVERIFIED');
+    expect(h.fetcher).toHaveBeenCalledTimes(6);
+    expect(result.status).toBe('INCOMPLETE');
+  });
 });

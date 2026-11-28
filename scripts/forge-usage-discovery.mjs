@@ -39,6 +39,81 @@ const SCHEMA = [
   'query UsageSchema { flat: __type(name: "DevConsoleAppResourceUsageFlatResponse") { fields { name } } }',
   'query UsageSchema { grouped: __type(name: "DevConsoleAppResourceUsageGroupedResponse") { fields { name } } }',
 ];
+// Project only bounded protocol metadata, never remote messages or identities.
+function graphqlDiagnostic(error, credentials) {
+  const secrets = [
+    credentials.token,
+    credentials.email,
+    Buffer.from(credentials.token).toString('base64'),
+    Buffer.from(`${credentials.email}:${credentials.token}`).toString('base64'),
+  ];
+  const identifier = (value) =>
+    typeof value === 'string' &&
+    /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value) &&
+    !secrets.some((secret) => value.includes(secret))
+      ? value
+      : UNKNOWN;
+  const extensions = error?.extensions;
+  const message = typeof error?.message === 'string' ? error.message : '';
+  const classification = identifier(extensions?.classification);
+  const code = identifier(extensions?.code);
+  const authCategory = identifier(
+    message.match(
+      /\bAuth category:\s*([A-Z][A-Z0-9_]{0,63})\s+is not allowed\b/,
+    )?.[1],
+  );
+  let reason = 'UNCLASSIFIED';
+  if (classification === 'IncorrectAuthException' && authCategory !== UNKNOWN)
+    reason = 'AUTH_CATEGORY_REJECTED';
+  else if (['UNAUTHENTICATED', 'UNAUTHORIZED'].includes(code))
+    reason = 'AUTHENTICATION_REQUIRED';
+  else if (['FORBIDDEN', 'ACCESS_DENIED'].includes(code))
+    reason = 'AUTHORIZATION_DENIED';
+  else if (
+    ['ValidationError', 'BadFaithIntrospection'].includes(classification)
+  )
+    reason = 'QUERY_VALIDATION';
+  const knownPath = new Set([
+    'ecosystem',
+    'devConsole',
+    'appResourceUsage',
+    'resourceUsage',
+    'pagination',
+    'error',
+    'period',
+    'resolution',
+    'tokensConsumed',
+    'tokenUnit',
+    'groups',
+    'groupBy',
+    'groupValue',
+  ]);
+  return {
+    classification,
+    code,
+    authCategory,
+    reason,
+    errorSource: identifier(extensions?.errorSource),
+    upstreamStatusCode:
+      Number.isInteger(extensions?.statusCode) &&
+      extensions.statusCode >= 100 &&
+      extensions.statusCode <= 599
+        ? extensions.statusCode
+        : UNKNOWN,
+    path: Array.isArray(error?.path)
+      ? error.path
+          .slice(0, 12)
+          .map((part) =>
+            knownPath.has(part)
+              ? part
+              : Number.isInteger(part) && part >= 0 && part <= 1000
+                ? part
+                : UNKNOWN,
+          )
+      : [],
+  };
+}
+
 function usageQuery(grouped) {
   return `query LightHouseUsage($appId: ID!, $filters: DevConsoleAppResourceUsageFiltersInput!) {
  ecosystem { devConsole { appResourceUsage(appId: $appId, filters: $filters${grouped ? ', groupBy: ENVIRONMENT_ID' : ''}) {
@@ -163,6 +238,9 @@ export async function collectUsage(
     requests: 0,
     lastHttpStatus: UNKNOWN,
     requiredExperimentalApi: UNKNOWN,
+    appResourceAccess: 'UNVERIFIED',
+    graphqlErrors: [],
+    graphqlErrorsTruncated: false,
     supportedResourceIdentifiers: [],
     environmentAttribution: 'OWNER_VERIFIED_DEVELOPMENT_ID_REQUIRED',
     siteAttribution: 'ALL_SITES',
@@ -209,6 +287,8 @@ export async function collectUsage(
         body: JSON.stringify({ query, variables }),
       });
       report.lastHttpStatus = response.status;
+      if ([401, 403].includes(response.status))
+        report.appResourceAccess = 'HTTP_AUTHENTICATION_OR_ACCESS_DENIED';
       if (!response.ok) {
         if ([401, 403, 429].includes(response.status) || response.status >= 500)
           halted = true;
@@ -222,11 +302,28 @@ export async function collectUsage(
       }
       const data = await jsonBody(response);
       if (Array.isArray(data.errors)) {
-        for (const error of data.errors) {
+        if (report.graphqlErrors.length + data.errors.length > 16) {
+          report.graphqlErrorsTruncated = true;
+          halted = true;
+        }
+        for (const error of data.errors.slice(0, 16)) {
+          const diagnostic = graphqlDiagnostic(error, credentials);
+          if (report.graphqlErrors.length < 16)
+            report.graphqlErrors.push(diagnostic);
+          if (
+            [
+              'AUTH_CATEGORY_REJECTED',
+              'AUTHENTICATION_REQUIRED',
+              'AUTHORIZATION_DENIED',
+            ].includes(diagnostic.reason)
+          ) {
+            report.appResourceAccess = 'REJECTED';
+            halted = true;
+          }
           const hint =
             typeof error?.message === 'string'
               ? error.message.match(
-                  /\bX-ExperimentalAPI\s*:\s*([A-Za-z][A-Za-z0-9_-]{0,99})(?=[\s"'`.,;)]|$)/i,
+                  /\bX-ExperimentalAPI\s*:\s*["'`]?([A-Za-z][A-Za-z0-9_-]{0,99})(?=[\s"'`.,;)]|$)/i,
                 )?.[1]
               : undefined;
           if (
@@ -282,6 +379,7 @@ export async function collectUsage(
             : 'DevConsoleAppResourceUsageFlatResponse')
       )
         fail('API_ERROR_OR_UNEXPECTED_SHAPE');
+      report.appResourceAccess = 'ALLOWED_FOR_QUERY';
       const rows = value.resourceUsage,
         pagination = value.pagination;
       if (
@@ -435,6 +533,7 @@ export async function collectUsage(
         !Array.isArray(value.resourceUsage)
       )
         fail('API_ERROR_OR_UNEXPECTED_SHAPE');
+      report.appResourceAccess = 'ALLOWED_FOR_QUERY';
       report.status = 'ACCESS_PROBE_SUCCEEDED_USAGE_NOT_COLLECTED';
       return report;
     }
