@@ -52,3 +52,51 @@ dd {
   margin: 0.25rem 0 0;
   overflow-wrap: anywhere;
 }
+label {
+  display: block;
+  margin-block: var(--ds-space-150, 12px);
+}
+input,
+select {
+  display: block;
+  max-width: 100%;
+  padding: var(--ds-space-100, 8px);
+  background: var(--ds-background-input, #fff);
+  color: var(--ds-text, #292a2e);
+  border: 1px solid var(--ds-border, #8590a2);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  text-align: left;
+  padding: var(--ds-space-100, 8px);
+  border-bottom: 1px solid var(--ds-border, #8590a2);
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+form {
+  border-block-start: 1px solid var(--ds-border, #8590a2);
+  padding-block: var(--ds-space-200, 16px);
+}
+
+/* Zabbix default fills; black text exceeds WCAG AA on every fill in both modes.
+   The token border distinguishes the badge from either host surface. */
+.severity-badge {
+  display: inline-block;
+  color: #000000;
+  border: 1px solid var(--ds-text, #172b4d);
+  border-radius: 0.25rem;
+  padding: 0.15rem 0.45rem;
+  font-weight: 600;
+}
+html[data-color-mode='dark'] .severity-badge {
+  border-color: var(--ds-text, #b6c2cf);
+}
+.incident-severity {
+  margin-block: 0.5rem;
+}
