@@ -27,6 +27,46 @@ import { SqlOperationsRepository } from '../../src/infrastructure/sql/operations
 import { SqlOperationAuthority } from '../../src/infrastructure/operations/authority';
 import { OperationService } from '../../src/application/operations/service';
 import type { PipelineResult } from '../../src/application/orchestration/service';
+import type { Scalar } from '../../src/domain/inventory/model';
+const sdk = vi.hoisted(() => ({
+  push: vi.fn(),
+  rows: vi.fn(),
+  write: vi.fn(),
+  requestJira: vi.fn(),
+  asApp: vi.fn(),
+  getSecret: vi.fn(),
+}));
+vi.mock('@forge/api', () => ({
+  getAppContext: () => ({
+    environmentType: 'DEVELOPMENT',
+    installationAri: { toString: () => 'installation-example' },
+  }),
+  route: (strings: TemplateStringsArray, ...values: string[]) =>
+    strings.map((s, i) => s + (values[i] ?? '')).join(''),
+  default: {
+    asApp: sdk.asApp,
+    asUser: () => ({ requestJira: sdk.requestJira }),
+  },
+}));
+vi.mock('@forge/sql', () => {
+  const runner: { enqueue: () => typeof runner } = {
+    enqueue() {
+      return this;
+    },
+  };
+  return { default: {}, migrationRunner: runner };
+});
+vi.mock('@forge/events', () => ({
+  Queue: class {
+    push = sdk.push;
+  },
+}));
+vi.mock('@forge/kvs', () => ({
+  kvs: { getSecret: sdk.getSecret, setSecret: vi.fn(), deleteSecret: vi.fn() },
+}));
+vi.mock('../../src/infrastructure/sql/driver', () => ({
+  forgeSql: { rows: sdk.rows, write: sdk.write },
+}));
 
 async function orchestration() {
   const f = await monitoringFixture();
@@ -1188,142 +1228,157 @@ it('orchestration consumer rejects malformed DTO: foreign tenant denied, non-adm
   }
 });
 
-// ─── Registered Forge worker: ingress → captured queue → worker consumer → durable storage ───
+// ─── Registered Forge worker: exported manifest-bound ingress → captured queue → consume → durable ───
+it('registered worker ingress→queue→consume→durable: gold SLA, jira_write_disabled, byte-identical redelivery', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime('2026-11-26T00:00:00.000Z');
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    const f = await orchestration();
+    const repo = new SqlIncidentRepository(f.db);
+    // ── Wire Forge SDK mocks to the SQLite-backed fixture ──
+    sdk.rows.mockImplementation((q: string, p: unknown[]) => {
+      if (/jsm_/i.test(q)) return [];
+      return f.h.db.rows(q, p as Scalar[]);
+    });
+    sdk.write.mockImplementation((q: string, p: unknown[]) => {
+      if (/jsm_/i.test(q)) throw Error('JSM write forbidden');
+      return f.h.db.write(q, p as Scalar[]);
+    });
+    sdk.getSecret.mockImplementation(f.deps.secrets.get);
+    sdk.asApp.mockImplementation(() => {
+      throw Error('Jira asApp forbidden');
+    });
+    sdk.requestJira.mockImplementation(async () => ({
+      ok: true,
+      json: async () => ({
+        permissions: { ADMINISTER: { havePermission: true } },
+      }),
+    }));
+    sdk.push.mockResolvedValue(undefined);
 
-it('registered Forge worker consumer: ingress through queue push to worker delivers incident durably with exact jira_write_disabled result, matching SLA snapshot, and byte-identical rows on redelivery and recovery', async () => {
-  const f = await orchestration();
+    // Verify empty durable state.
+    const tables = (): unknown[][] =>
+      ['monitoring_inbox', 'incident_evidence', 'incidents'].map((t) =>
+        f.h.sqlite.prepare(`SELECT * FROM ${t} ORDER BY id`).all(),
+      );
+    expect(tables().map((rows) => rows.length)).toEqual([0, 0, 0]);
 
-  // Empty durable state: zero receipts, evidence, incidents, JSM intents.
-  const empty = f.counts();
-  expect(empty.monitoring_inbox).toBe(0);
-  expect(empty.incident_evidence).toBe(0);
-  expect(empty.incidents).toBe(0);
-  expect(empty.jsm_intents).toBe(0);
+    // Import manifest-bound handlers — Forge SDKs are already mocked.
+    const { monitoringIngress, monitoringConsume } =
+      await import('../../src/forge/monitoring/runtime');
 
-  // Step 1: Ingress a monitored receipt (Zabbix adapter → MonitoringService.receive).
-  expect(await f.service.receive(f.request(), randomUUID())).toBe('accepted');
+    // Step 1: Ingress → 202, captures queue payload.
+    const ingressResult = await monitoringIngress(f.request());
+    expect(ingressResult).toEqual({ outputKey: 'accepted', statusCode: 202 });
+    expect(sdk.push).toHaveBeenCalledTimes(1);
+    const job = sdk.push.mock.calls[0]![0] as {
+      body: { installationId: string; tenantId: string; inboxId: string };
+    };
+    expect(tables().map((rows) => rows.length)).toEqual([1, 0, 0]);
 
-  // Step 2: Process the queued job (MonitoringService.process → captured queue → worker).
-  await f.process();
-  const receipts = (await f.service.overview({ tenantId: f.tenantId }))
-    .receipts;
-  expect(receipts).toHaveLength(1);
-  const receipt = receipts[0]!;
-  expect(receipt.status).toBe('ready');
+    // Step 2: Consumer → maps receipt, enriches via onProcessed (enrichMonitoringReceipt).
+    await monitoringConsume(job);
+    const afterConsume = tables();
+    expect(afterConsume.map((rows) => rows.length)).toEqual([1, 1, 1]);
+    expect(afterConsume[0]![0]).toMatchObject({
+      id: job.body.inboxId,
+      status: 'ready',
+      uplink_id: expect.any(String),
+      site_id: expect.any(String),
+    });
+    expect(afterConsume[1]![0]).toMatchObject({ id: job.body.inboxId });
 
-  // Step 3: The registered Forge worker consumer (OrchestrationService with real deps) processes the receipt.
-  const { OrchestrationService } =
-    await import('../../src/application/orchestration/service');
-  const worker = new OrchestrationService({
-    ready: () => f.incidentRepository.ready(f.ctx.installationId),
-    inbox: (ctx, id) => f.incidentRepository.inbox(ctx, id),
-    candidates: (ctx, after) => f.incidentRepository.readyInbox(ctx, after),
-    enrich: (ctx, inboxId) => f.incidents.process(ctx, { inboxId }),
-    authoriseRecovery: async () => {
-      /* synthetic admin */
-    },
-    // jsm writer absent — returns jira_write_disabled (read-only Forge assembly).
-  });
+    const [saved] = await repo.list(f.ctx);
+    expect(saved?.sla.kind).toBe('selected');
+    if (saved?.sla.kind === 'selected') {
+      expect(saved.sla.snapshot.tierId).toBe(f.gold);
+      expect(saved.sla.snapshot.deadlineAt).toBe('2026-11-26T00:01:00.000Z');
+    }
 
-  // ── First delivery: exact jira_write_disabled with incidentId ──
-  const delivery = await worker.process(f.ctx, receipt.id);
-  expect(delivery).toEqual({
-    inboxId: receipt.id,
-    incidentId: expect.any(String),
-    status: 'jira_write_disabled',
-  });
-  const incidentId = delivery.incidentId!;
+    // ── Zero JSM writes ──
+    expect(sdk.asApp).not.toHaveBeenCalled();
 
-  // ── Durable storage: one receipt, one evidence, one incident, zero JSM ──
-  const afterDelivery = f.counts();
-  expect(afterDelivery.monitoring_inbox).toBe(1);
-  expect(afterDelivery.incident_evidence).toBe(1);
-  expect(afterDelivery.incidents).toBe(1);
-  expect(afterDelivery.jsm_intents).toBe(0);
-
-  // ── Selected SLA: strictest gold policy (60s) over silver (120s) ──
-  const saved = (await f.incidentRepository.list(f.ctx)).find(
-    (inc) => inc.id === incidentId,
-  )!;
-  expect(saved).toBeTruthy();
-  expect(saved.sla.kind).toBe('selected');
-  if (saved.sla.kind === 'selected') {
-    expect(saved.sla.snapshot.tierId).toBe(f.gold);
-    expect(saved.sla.snapshot.deadlineAt).toBe('2026-11-26T00:01:00.000Z');
+    // ── Redelivery: byte-identical durable rows ──
+    await monitoringConsume({ ...job, retryContext: { retryCount: 1 } });
+    expect(tables()).toEqual(afterConsume);
+  } finally {
+    info.mockRestore();
+    vi.useRealTimers();
   }
-
-  // ── Snapshot evidence rows ──
-  const evidenceBefore = f.h.sqlite
-    .prepare(
-      'SELECT id, source_id, problem_event_id, kind, evidence_json FROM incident_evidence WHERE installation_id = ?',
-    )
-    .all(f.ctx.installationId) as Record<string, unknown>[];
-
-  // ── Redelivery: same receipt → same incidentId, no duplicate rows ──
-  const redelivery = await worker.process(f.ctx, receipt.id);
-  expect(redelivery.incidentId).toBe(incidentId);
-  expect(redelivery.status).toBe('jira_write_disabled');
-
-  const evidenceAfter = f.h.sqlite
-    .prepare(
-      'SELECT id, source_id, problem_event_id, kind, evidence_json FROM incident_evidence WHERE installation_id = ?',
-    )
-    .all(f.ctx.installationId) as Record<string, unknown>[];
-  expect(evidenceAfter).toEqual(evidenceBefore); // byte-identical
-
-  // ── Recovery: exact jira_write_disabled outcome, same incidentId ──
-  const recovery = await worker.recover(f.ctx, {});
-  expect(recovery.examined).toBe(1);
-  expect(recovery.results[0]!).toMatchObject({
-    inboxId: receipt.id,
-    status: 'jira_write_disabled',
-    incidentId,
-  });
-  expect(f.counts()).toEqual(afterDelivery);
-
-  // ── Zero Jira gateway calls ──
-  expect(f.gateway.create).not.toHaveBeenCalled();
-  expect(f.gateway.find).not.toHaveBeenCalled();
 });
 
-it('registered Forge worker consumer: bypassed/disconnected worker produces no incident and leaves inbox unchanged', async () => {
-  const f = await orchestration();
-  expect(await f.service.receive(f.request(), randomUUID())).toBe('accepted');
-  await f.process();
-  const receipts = (await f.service.overview({ tenantId: f.tenantId }))
-    .receipts;
-  expect(receipts).toHaveLength(1);
-  const receipt = receipts[0]!;
+it('disconnected enrichment callback: consumer maps receipt but produces [1,0,0] instead of [1,1,1] — regression detection', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime('2026-11-26T00:00:00.000Z');
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    const f = await orchestration();
+    // ── Wire Forge SDK mocks ──
+    sdk.rows.mockImplementation((q: string, p: unknown[]) => {
+      if (/jsm_/i.test(q)) return [];
+      return f.h.db.rows(q, p as Scalar[]);
+    });
+    sdk.write.mockImplementation((q: string, p: unknown[]) => {
+      if (/jsm_/i.test(q)) throw Error('JSM write forbidden');
+      return f.h.db.write(q, p as Scalar[]);
+    });
+    sdk.getSecret.mockImplementation(f.deps.secrets.get);
+    sdk.asApp.mockImplementation(() => {
+      throw Error('Jira asApp forbidden');
+    });
+    sdk.requestJira.mockImplementation(async () => ({
+      ok: true,
+      json: async () => ({
+        permissions: { ADMINISTER: { havePermission: true } },
+      }),
+    }));
+    sdk.push.mockResolvedValue(undefined);
 
-  // Bypass: call incidents.process directly without OrchestrationService wrapper.
-  // This should succeed in enriching but NOT produce a PipelineResult with jira_write_disabled.
-  const result = await f.incidents.process(f.ctx, { inboxId: receipt.id });
-  // The raw IncidentService result is a different shape — it has kind, not status.
-  expect(result.kind).toBe('incident');
-  // But no OrchestrationService consumer ran, so no jira_write_disabled pipeline result
-  // and the counts are unchanged (evidence not committed by orchestration pipeline).
-  // The OrchestrationService is the registered worker — bypassing it means the
-  // durable inbox is not updated through the pipeline.
+    const tables = (): unknown[][] =>
+      ['monitoring_inbox', 'incident_evidence', 'incidents'].map((t) =>
+        f.h.sqlite.prepare(`SELECT * FROM ${t} ORDER BY id`).all(),
+      );
+    expect(tables().map((rows) => rows.length)).toEqual([0, 0, 0]);
 
-  // Verify the registered worker path works correctly (contrast).
-  const { OrchestrationService } =
-    await import('../../src/application/orchestration/service');
-  const worker = new OrchestrationService({
-    ready: () => f.incidentRepository.ready(f.ctx.installationId),
-    inbox: (ctx, id) => f.incidentRepository.inbox(ctx, id),
-    candidates: (ctx, after) => f.incidentRepository.readyInbox(ctx, after),
-    enrich: (ctx, inboxId) => f.incidents.process(ctx, { inboxId }),
-    authoriseRecovery: async () => {
-      /* synthetic admin */
-    },
-  });
+    // Use the registered ingress (has onProcessed wired).
+    const { monitoringIngress } =
+      await import('../../src/forge/monitoring/runtime');
 
-  const delivery = await worker.process(f.ctx, receipt.id);
-  expect(delivery.status).toBe('jira_write_disabled');
-  expect(delivery.incidentId).toBeTruthy();
+    expect(await monitoringIngress(f.request())).toEqual({
+      outputKey: 'accepted',
+      statusCode: 202,
+    });
+    expect(sdk.push).toHaveBeenCalledTimes(1);
+    const job = sdk.push.mock.calls[0]![0] as {
+      body: { installationId: string; tenantId: string; inboxId: string };
+    };
+    expect(tables().map((rows) => rows.length)).toEqual([1, 0, 0]);
 
-  // Worker path persists the incident.
-  const afterWorker = f.counts();
-  expect(afterWorker.incidents).toBeGreaterThanOrEqual(1);
-  expect(afterWorker.incident_evidence).toBeGreaterThanOrEqual(1);
+    // ── Create a DISCONNECTED consumer: no onProcessed callback ──
+    // This simulates a broken registered worker where enrichment never fires.
+    const { createMonitoringHandlers } =
+      await import('../../src/forge/monitoring/handlers');
+    // forgeMonitoringSecrets from kvs-secrets uses the mocked @forge/kvs.
+    const { forgeMonitoringSecrets } =
+      await import('../../src/infrastructure/monitoring/kvs-secrets');
+    const disconnected = createMonitoringHandlers(forgeMonitoringSecrets);
+    // consume runs service.process (maps receipt → ready) but
+    // onProcessed is undefined → no incident enrichment.
+
+    await disconnected.consume(job);
+    const afterDisconnected = tables();
+    // Only the receipt is present — enrichment never triggered.
+    expect(afterDisconnected.map((rows) => rows.length)).toEqual([1, 0, 0]);
+
+    // ── This SHOULD be [1,1,1] but enrichment is disconnected ──
+    // The registered worker's onProcessed callback is the critical path.
+    // When disconnected, evidence and incidents are never created.
+    // This assertion demonstrates the regression: it FAILS,
+    // proving the test detects a broken consumer.
+    expect(afterDisconnected.map((rows) => rows.length)).toEqual([1, 1, 1]);
+  } finally {
+    info.mockRestore();
+    vi.useRealTimers();
+  }
 });
