@@ -1,0 +1,37 @@
+# Delivery roadmap — revised 2026-11-25
+
+**Owner decision (2026-11-27):** ADR-0017 accepted; Sprint1 IMPLEMENTATION-COMPLETE LOCALLY — RELEASE ACCEPTANCE OUTSTANDING. Local checkpoint and isolated LH-103 implementation authorised. No release/production/deployment/native mutation/publication/merge authority. Prior proposal/hold entries are dated history.
+
+**Current delivery recommendation (2026-11-27):** Implementation-complete locally with mandatory release acceptance outstanding; GO for local Sprint2 after explicit owner scope/governance approval, not deploy/merge/release authority. See [gate classification](sprint-1-execution-report.md#delivery-governance-reassessment--2026-11-27-current-recommendation). Prior evidence and untested requirements remain preserved.
+
+Internal release target: 19 December 2026; submission: **22 December 2026 at 22:00 SAST (20:00 UTC)**. Sprints are ordered slices, not full weeks. Capacity is a high schedule risk; owner must re-estimate each exit. No Sprint 1 implementation has begun or is authorised automatically.
+
+| Sprint | Outcome                                                                               | Exit gate                                                                                                                                                    |
+| ------ | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0      | Engineering foundation                                                                | Local scaffold/contracts/tests/docs; external acceptance separate                                                                                            |
+| 0.5    | Stabilisation and operational architecture alignment                                  | Gap analysis/ADR/ERD/ownership/security assessment/local gates; registration/runtime/remote blockers explicitly retained                                     |
+| 1      | ISP tenancy, network inventory and persistence                                        | Tenant/membership/inventory/service identity migrations, manual team references, parameterisation and real SQL isolation/repair tests; no full future schema |
+| 2      | Zabbix integration, monitoring adapters and automated Border Control                  | Authenticated bounded intake, replay/dedupe, normalisation, inbox/dispatch and visible manual triage for unknown mappings                                    |
+| 3      | Incident enrichment, customer impact, SLA policy engine and operational state machine | Versioned impact, P1/P2/P3 deadlines/warnings, fixed graph with explicit ownership and server-side guards                                                    |
+| 4      | JSM integration, guarded transitions and basic departmental handoffs                  | Real issue/notifications, request/accept/reject/return, continuous SLA/audit and site-native transition restriction evidence                                 |
+| 5      | Operational dashboard, incident drawer and Jira embedded context                      | Command centre/board/shared detail workspace, honest ownership/gates/deadlines and tenant-isolated issue context                                             |
+| 6      | Identity adapters, teams and administrative permissions                               | Entra/Google/manual mappings, backend-admin checks and team/config UI; no external login replacement                                                         |
+| 7      | Recovery handling, reconciliation, guarded closure and security hardening             | Final restoration gate, recovery never auto-closes, native Jira bypass prevention, partial-write/race/tenant/security regression                             |
+| 8      | Regression testing, deployment and release candidate                                  | Full flow regression, separately authorised deploy, fresh-site install, sharing/setup and documented security disposition                                    |
+| 9      | Demonstration and submission                                                          | Working labelled synthetic demo/video, judge instructions and owner submission before deadline                                                               |
+
+Critical path: LH-013 registration/runtime and LH-014 security disposition → LH-101 tenancy/persistence → LH-102 inventory → LH-103 authenticated intake → LH-104 enrichment/SLA/state machine → LH-105 JSM/basic handoffs → LH-106 operational UI → LH-108 recovery/closure/hardening → LH-109 regression/release → LH-110 submission. LH-107 identity/team administration remains planned and required; consent can proceed once contracts/authority exist. Basic manual team/engineer configuration supports Sprint 4 before full Sprint 6 UI. Native Jira guarded-close enforcement must be resolved before claiming the workflow complete.
+
+Mandatory MVP retains Zabbix/shared adapter design, synthetic multi-site services/inventory, unknown-context triage, distinct impact, versioned configurable P1/P2/P3 deadlines/warnings, real JSM incidents/native notifications, NOC acknowledgement/triage, direct NOC remediation, basic accepted/rejected/returned handoffs, final validation/guarded closure, audit and operational UI, Entra/Google/manual identity mapping and fresh judge installation. Any integration scope reduction requires an explicit owner decision; provider delay is not silent completion.
+
+Outside critical path: Zoho Desk post-resolution (LH-190), advanced workflow customisation/checklist authoring and extra SLA timers (LH-191), topology correlation, arbitrary dependency graphs, sophisticated failover, business-hour calendars, large directory sync and high-volume tuning. No general-purpose workflow designer or BPMN engine. Slice the MVP narrowly within these requirements instead of adding optional engines.
+
+## Development progression critical path — 2026-11-27 (owner review)
+
+Historical exit gates above mixed local implementation and final release. Proposed ADR-0017 separates them without removing mandatory MVP/security/native requirements. Minimal next path: approve governance distinction and explicit LH-103 local scope → preserve a reviewed reproducible Sprint1 baseline and exact-head CI/review for integration → implement Sprint2 authenticated Zabbix/shared adapter/inbox/deduplication locally → separately review concrete development deployment. B.1 runs in parallel under its own authority; R-01–R-14 release evidence, real RBAC/expiry and second installation remain mandatory before release/distribution/submission.
+
+No full native acceptance, identity procurement, infrastructure troubleshooting or arbitrary diagnostics expansion is a blanket prerequisite to writing Sprint2 code. No actual Sprint2 work or deploy/merge began in this reassessment. Original owner-recorded target19Dec/submission22Dec20:00UTC and required integrations remain planning constraints, not a claim of reverified contest terms.
+
+## Current LH-103 checkpoint — 2026-11-27
+
+Local LH-103 implementation complete on isolated Sprint2 branch; development deployment and native acceptance remain separately gated. See sprint-2-execution-report.md and ../operations/sprint-2-development-approval.md. Next action is exact-artifact review/full Forge lint/explicit development approval, not Sprint3. Sprint1 mandatory release backlog retained.

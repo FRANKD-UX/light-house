@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+package-lock.json
+.agents/
+.codex/
+security-audit-artifacts/
+.forge/
+e2e/.local/
+e2e/.build/

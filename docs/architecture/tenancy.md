@@ -1,0 +1,21 @@
+# Installation and ISP isolation
+
+An Atlassian installation owns a platform database and secret namespace. An ISP tenant is a logical customer/operator inside that installation; several ISPs can coexist. A monitoring source belongs to exactly one tenant and its external IDs are unique only within that source. Atlassian accountId identifies the app user, external directory subject identifies a mapped person, network resource IDs identify equipment/interfaces, and customer IDs identify synthetic service subscribers. None is interchangeable.
+
+For webhook ingress, installation comes from Forge runtime and credential lookup binds source + ISP. Reject payload-selected tenant IDs as authority. For UI calls, derive accountId and installation from trusted Forge context, authorise membership for the selected ISP and validate configuration permissions server-side. A client may request a tenant but cannot grant membership. Background work loads tenant/source from durable server records and revalidates active ownership.
+
+Future repository APIs require TenantContext; every SELECT/UPDATE/DELETE and JOIN includes tenant predicates for all involved tables. Inserts stamp the trusted tenant; reference IDs must already exist in the same tenant and have allowed state. Composite PK/unique keys prevent accidental collisions; they do not independently enforce read isolation. Installation ID is recorded for diagnostics/context checks, never used to choose an arbitrary SQL database.
+
+Tests in Sprint 1 must create two tenants in one installation and two installations, then attempt direct-ID, join, mutation, queue and secret-key crossover. Disable/retire tenants before cascading application-managed cleanup. Keep tombstones until retention expiry to prevent resurrecting mappings. No global mutable request/tenant state in functions.
+
+Sprint 0.5 operational references (handoff origin/receiver teams and engineers, incident, validation evidence, impact snapshots and Jira issue mappings) must all resolve inside the trusted tenant. Receiving a handoff does not grant tenant access. Native Jira issue visibility is independently enforced before embedded context is returned; a supplied issue ID or UI display condition cannot establish membership. Background repair uses persisted tenant bindings and the same reference checks.
+
+## Sprint 1 implementation — 2026-11-26
+
+Resolver accountId is read from trusted server context; installationAri/environmentType come from getAppContext. The payload cannot replace them. Only a backend asUser GET /rest/api/3/mypermissions?permissions=ADMINISTER response identifying the GLOBAL ADMINISTER permission as true permits bootstrap/recovery or migration admission. It is not a first-caller grant. A draft ISP is activated after its initial grant is durable; retries recover partial bootstrap without duplicating it.
+
+Every normal operation checks an active ISP, installation binding, active/unexpired tenant grant and explicit read/write/configure permission. Viewer reads, operator mutates network inventory, admin configures teams/policies/grants/tenant lifecycle and repairs. Access grants use server granted_by, expected versions, revocation and optional UTC expiry. Self modifications are refused; Jira administrator recovery is explicit. Revocation is rechecked on the next request; already authorised in-flight work may finish. No directory/team record grants access.
+
+Queries include tenant predicates on direct IDs, reverse relationships, joins, references, uniqueness scope, updates and pages. Entity tenant ownership/references/natural identity cannot be reassigned after creation. Reads cap at 50 inventory rows plus one lookahead; membership selection caps at 50 and fails closed above that limit. Additional membership pagination/full team administration remains later scope. Tenant mutation admission serializes lifecycle/reference validation; repair reuses trusted context. No mutable request/tenant state is global.
+
+Two logical tenants are tested within one simulated installation. Separate local databases simulate installation separation, including installation/environment mismatch. No second genuine authorised installation is available and no additional site/install was created. Actual SQL/Forge boundaries remain unverified until authorised acceptance.
