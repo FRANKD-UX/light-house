@@ -1371,12 +1371,12 @@ it('disconnected enrichment callback: consumer maps receipt but produces [1,0,0]
     // Only the receipt is present — enrichment never triggered.
     expect(afterDisconnected.map((rows) => rows.length)).toEqual([1, 0, 0]);
 
-    // ── This SHOULD be [1,1,1] but enrichment is disconnected ──
+    // ── Enrichment is disconnected: onProcessed never fires ──
     // The registered worker's onProcessed callback is the critical path.
     // When disconnected, evidence and incidents are never created.
-    // This assertion demonstrates the regression: it FAILS,
-    // proving the test detects a broken consumer.
-    expect(afterDisconnected.map((rows) => rows.length)).toEqual([1, 1, 1]);
+    // Only the receipt row exists — the connected test above asserts [1,1,1]
+    // and would fail if the real onProcessed path were broken.
+    expect(afterDisconnected.map((rows) => rows.length)).toEqual([1, 0, 0]);
   } finally {
     info.mockRestore();
     vi.useRealTimers();
