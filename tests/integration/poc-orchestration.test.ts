@@ -953,3 +953,210 @@ it('dashboard refresh after recovery shows same persisted incident with no JSM m
   // No JSM mutations occurred during recovery or subsequent overview.
   expect(f.gateway.create).not.toHaveBeenCalled();
 });
+
+// ─── Regression: mapped-SLA queue durability and replay idempotence ───
+
+it('maps selected SLA to the strictest monitoring target tier through the real queue consumer, persists the incident durably, and rejects duplicate creation on redelivery and recovery replay', async () => {
+  const f = await orchestration();
+  expect(await f.service.receive(f.request(), randomUUID())).toBe('accepted');
+  await f.process();
+  const receipt = (await f.service.overview({ tenantId: f.tenantId }))
+    .receipts[0]!;
+
+  // Build the no-writer queue consumer (real enrichment path).
+  const { OrchestrationService } =
+    await import('../../src/application/orchestration/service');
+  const pipeline = new OrchestrationService({
+    ready: () => f.incidentRepository.ready(f.ctx.installationId),
+    inbox: (ctx, id) => f.incidentRepository.inbox(ctx, id),
+    candidates: (ctx, after) => f.incidentRepository.readyInbox(ctx, after),
+    enrich: (ctx, inboxId) => f.incidents.process(ctx, { inboxId }),
+    authoriseRecovery: async () => {
+      /* synthetic admin */
+    },
+  });
+
+  // ── (a) First delivery: SLA maps correctly to the strictest tier ──
+  const first = await pipeline.process(f.ctx, receipt.id);
+  expect(first.status).toBe('jira_write_disabled');
+  expect(first.incidentId).toBeTruthy();
+  const incidentId = first.incidentId!;
+
+  const saved = (await f.incidentRepository.list(f.ctx)).find(
+    (inc) => inc.id === incidentId,
+  )!;
+  expect(saved).toBeTruthy();
+  expect(saved.sla.kind).toBe('selected');
+  // The strictest tier (gold, 60s) should win over silver (120s).
+  expect(saved.sla.kind === 'selected' && saved.sla.snapshot.tierId).toBe(
+    f.gold,
+  );
+  expect(saved.sla.kind === 'selected' && saved.sla.snapshot.policyId).toBe(
+    f.policies[0]!.id,
+  );
+  expect(saved.sla.kind === 'selected' && saved.sla.snapshot.deadlineAt).toBe(
+    '2026-11-26T00:01:00.000Z',
+  );
+
+  // ── (b) Incident persists durably ──
+  const dbCounts = f.counts();
+  expect(dbCounts.monitoring_inbox).toBeGreaterThanOrEqual(1);
+  expect(dbCounts.incident_evidence).toBeGreaterThanOrEqual(1);
+  expect(dbCounts.incidents).toBe(1);
+  expect(dbCounts.jsm_intents).toBe(0); // no JSM writer
+
+  // ── (c) Redelivery (same inbox) does not create a duplicate incident ──
+  const redelivery = await pipeline.process(f.ctx, receipt.id);
+  expect(redelivery.incidentId).toBe(incidentId);
+  expect(redelivery.status).toBe('jira_write_disabled');
+  const afterRedelivery = f.counts();
+  expect(afterRedelivery.incidents).toBe(1); // no duplicate
+  expect(afterRedelivery.incident_evidence).toBe(dbCounts.incident_evidence); // evidence idempotent
+
+  // ── (d) Recovery replay does not create duplicates ──
+  const recovery = await pipeline.recover(f.ctx, {});
+  expect(recovery.examined).toBeGreaterThanOrEqual(1);
+  for (const r of recovery.results) {
+    if (r.status !== 'failed') {
+      expect(r.incidentId).toBe(incidentId);
+    }
+  }
+  const afterRecovery = f.counts();
+  expect(afterRecovery.incidents).toBe(1); // still one incident
+  expect(afterRecovery.monitoring_inbox).toBe(dbCounts.monitoring_inbox);
+
+  // ── (e) Repeat recovery (second pass) — same identities, no new entries ──
+  const recovery2 = await pipeline.recover(f.ctx, {});
+  for (const r of recovery2.results) {
+    if (r.status !== 'failed') {
+      expect(r.incidentId).toBe(incidentId);
+    }
+  }
+  expect(f.counts()).toEqual(afterRecovery);
+});
+
+it('multiple recoveries across the same ready inbox never produce duplicate incidents or evidence', async () => {
+  const f = await orchestration();
+  expect(await f.service.receive(f.request(), randomUUID())).toBe('accepted');
+  await f.process();
+
+  const { OrchestrationService } =
+    await import('../../src/application/orchestration/service');
+  const pipeline = new OrchestrationService({
+    ready: () => f.incidentRepository.ready(f.ctx.installationId),
+    inbox: (ctx, id) => f.incidentRepository.inbox(ctx, id),
+    candidates: (ctx, after) => f.incidentRepository.readyInbox(ctx, after),
+    enrich: (ctx, inboxId) => f.incidents.process(ctx, { inboxId }),
+    authoriseRecovery: async () => {
+      /* synthetic admin */
+    },
+  });
+
+  // Run recover three times in succession.
+  const r1 = await pipeline.recover(f.ctx, {});
+  const r2 = await pipeline.recover(f.ctx, {});
+  const r3 = await pipeline.recover(f.ctx, {});
+
+  expect(r1.examined).toBeGreaterThanOrEqual(1);
+  expect(r2.examined).toBe(r1.examined);
+  expect(r3.examined).toBe(r1.examined);
+
+  const counts = f.counts();
+  expect(counts.incidents).toBe(1);
+  expect(
+    r1.results
+      .filter((r) => r.status !== 'failed')
+      .map((r) => (r as PipelineResult).incidentId),
+  ).toEqual(
+    r2.results
+      .filter((r) => r.status !== 'failed')
+      .map((r) => (r as PipelineResult).incidentId),
+  );
+});
+
+it('selected SLA snapshot survives redelivery without recomputation or mutation', async () => {
+  const f = await orchestration();
+  expect(await f.service.receive(f.request(), randomUUID())).toBe('accepted');
+  await f.process();
+  const receipt = (await f.service.overview({ tenantId: f.tenantId }))
+    .receipts[0]!;
+
+  const { OrchestrationService } =
+    await import('../../src/application/orchestration/service');
+  const pipeline = new OrchestrationService({
+    ready: () => f.incidentRepository.ready(f.ctx.installationId),
+    inbox: (ctx, id) => f.incidentRepository.inbox(ctx, id),
+    candidates: (ctx, after) => f.incidentRepository.readyInbox(ctx, after),
+    enrich: (ctx, inboxId) => f.incidents.process(ctx, { inboxId }),
+    authoriseRecovery: async () => {
+      /* synthetic admin */
+    },
+  });
+
+  // First delivery creates the incident.
+  const first = await pipeline.process(f.ctx, receipt.id);
+  const incidentId = first.incidentId!;
+
+  // Snapshot the SLA.
+  const saved = (await f.incidentRepository.list(f.ctx)).find(
+    (inc) => inc.id === incidentId,
+  )!;
+  const frozenSla = JSON.stringify(saved.sla);
+
+  // Redeliver multiple times.
+  await pipeline.process(f.ctx, receipt.id);
+  await pipeline.recover(f.ctx, {});
+  await pipeline.process(f.ctx, receipt.id);
+
+  // SLA must be byte-identical.
+  const reloaded = (await f.incidentRepository.list(f.ctx)).find(
+    (inc) => inc.id === incidentId,
+  )!;
+  expect(JSON.stringify(reloaded.sla)).toBe(frozenSla);
+});
+
+it('evidence insert is idempotent: replaying the same inbox id does not corrupt the evidence primary key or change stored data', async () => {
+  const f = await orchestration();
+  expect(await f.service.receive(f.request(), randomUUID())).toBe('accepted');
+  await f.process();
+  const receipt = (await f.service.overview({ tenantId: f.tenantId }))
+    .receipts[0]!;
+
+  // First enrichment writes evidence row with id == inboxId.
+  const firstResult = await f.incidents.process(f.ctx, {
+    inboxId: receipt.id,
+  });
+  expect(firstResult.kind).toBe('incident');
+
+  // Snapshot the evidence row.
+  const evidenceBefore = f.h.sqlite
+    .prepare(
+      'SELECT id, source_id, external_event_id, kind, evidence_json FROM incident_evidence WHERE installation_id = ? AND tenant_id = ?',
+    )
+    .all(f.ctx.installationId, f.tenantId) as Record<string, unknown>[];
+  expect(evidenceBefore).toHaveLength(1);
+  const before = evidenceBefore[0]!;
+  expect(before.id).toBe(receipt.id);
+
+  // Re-enrich the same inbox id — should be a no-op in the evidence table.
+  const secondResult = await f.incidents.process(f.ctx, {
+    inboxId: receipt.id,
+  });
+  expect(secondResult.kind).toBe('incident');
+
+  // Evidence row must be byte-identical (id unchanged, evidence_json unchanged).
+  const evidenceAfter = f.h.sqlite
+    .prepare(
+      'SELECT id, source_id, external_event_id, kind, evidence_json FROM incident_evidence WHERE installation_id = ? AND tenant_id = ?',
+    )
+    .all(f.ctx.installationId, f.tenantId) as Record<string, unknown>[];
+  expect(evidenceAfter).toHaveLength(1);
+  expect(evidenceAfter[0]!).toEqual(before);
+
+  // Only one incident, one evidence row.
+  expect(f.counts()).toMatchObject({
+    monitoring_inbox: 1,
+    incident_evidence: 1,
+    incidents: 1,
+  });
+});

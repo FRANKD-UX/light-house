@@ -124,7 +124,7 @@ export class SqlIncidentRepository implements IncidentRepository {
     if (!trusted || json(trusted) !== json(evidence))
       throw new IncidentError('DENIED');
     await this.db.write(
-      'INSERT INTO incident_evidence (installation_id, tenant_id, id, source_id, problem_event_id, external_event_id, kind, evidence_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id',
+      'INSERT IGNORE INTO incident_evidence (installation_id, tenant_id, id, source_id, problem_event_id, external_event_id, kind, evidence_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       [
         ctx.installationId,
         ctx.tenantId,
