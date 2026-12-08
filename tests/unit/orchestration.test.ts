@@ -459,11 +459,11 @@ it('optional writer path invokes frozen readiness/configured/create lifecycle wi
   expect(create).toHaveBeenCalledTimes(7); // unchanged — create was never called on this path
   expect(ready).toHaveBeenCalled();
 
-  // configured gate: configured returns false → awaiting_problem
+  // configured gate: configured returns false → configuration_required
   ready.mockResolvedValueOnce(true);
   configured.mockResolvedValueOnce(false);
   expect((await svc2.process(f.ctx, f.entry.inboxId)).status).toBe(
-    'awaiting_problem',
+    'configuration_required',
   );
   expect(create).toHaveBeenCalledTimes(7); // still unchanged
 

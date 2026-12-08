@@ -87,7 +87,7 @@ export class OrchestrationService {
     if (!(await this.deps.jsm.ready(ctx)))
       return result('incident_schema_not_ready', incident.id);
     if (!(await this.deps.jsm.configured(ctx, incident.id)))
-      return result('awaiting_problem', incident.id);
+      return result('configuration_required', incident.id);
     const jsmResult = await this.deps.jsm.create(ctx, incident.id);
     return result(jsmResult.state, incident.id);
   }

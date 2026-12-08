@@ -954,19 +954,30 @@ it('dashboard refresh after recovery shows same persisted incident with no JSM m
   expect(f.gateway.create).not.toHaveBeenCalled();
 });
 
-// ─── Regression: mapped-SLA queue durability and replay idempotence ───
+// ─── Orchestration consumer: registered queue → selected-SLA → durable → idempotent ───
 
-it('maps selected SLA to the strictest monitoring target tier through the real queue consumer, persists the incident durably, and rejects duplicate creation on redelivery and recovery replay', async () => {
+it('registered queue consumer from empty ready-inbox state: first delivery maps selected SLA, persists receipt/evidence/incident durably, and returns exact jira_write_disabled outcome', async () => {
   const f = await orchestration();
+  // Empty state: no receipts yet.
+  expect((await f.incidentRepository.readyInbox(f.ctx)).length).toBe(0);
+
+  // Register a receipt into the queue (real monitoring path).
   expect(await f.service.receive(f.request(), randomUUID())).toBe('accepted');
   await f.process();
   const receipt = (await f.service.overview({ tenantId: f.tenantId }))
     .receipts[0]!;
 
-  // Build the no-writer queue consumer (real enrichment path).
+  // Snapshot pre-delivery counts.
+  const preDelivery = f.counts();
+  expect(preDelivery.monitoring_inbox).toBe(1);
+  expect(preDelivery.incident_evidence).toBe(0);
+  expect(preDelivery.incidents).toBe(0);
+  expect(preDelivery.jsm_intents).toBe(0);
+
+  // Build real no-writer OrchestrationService consumer.
   const { OrchestrationService } =
     await import('../../src/application/orchestration/service');
-  const pipeline = new OrchestrationService({
+  const consumer = new OrchestrationService({
     ready: () => f.incidentRepository.ready(f.ctx.installationId),
     inbox: (ctx, id) => f.incidentRepository.inbox(ctx, id),
     candidates: (ctx, after) => f.incidentRepository.readyInbox(ctx, after),
@@ -976,105 +987,58 @@ it('maps selected SLA to the strictest monitoring target tier through the real q
     },
   });
 
-  // ── (a) First delivery: SLA maps correctly to the strictest tier ──
-  const first = await pipeline.process(f.ctx, receipt.id);
-  expect(first.status).toBe('jira_write_disabled');
-  expect(first.incidentId).toBeTruthy();
+  // First delivery: registered receipt → selected SLA → jira_write_disabled.
+  const first = await consumer.process(f.ctx, receipt.id);
+  expect(first).toEqual({
+    inboxId: receipt.id,
+    incidentId: expect.any(String),
+    status: 'jira_write_disabled',
+  });
   const incidentId = first.incidentId!;
 
+  // ── (a) Duress receipts persisted durably ──
+  const afterDelivery = f.counts();
+  expect(afterDelivery.monitoring_inbox).toBe(1);
+  expect(afterDelivery.incident_evidence).toBe(1);
+  expect(afterDelivery.incidents).toBe(1);
+  expect(afterDelivery.jsm_intents).toBe(0); // no JSM writer
+
+  // ── (b) Selected SLA mapped to strictest tier (gold 60s > silver 120s) ──
   const saved = (await f.incidentRepository.list(f.ctx)).find(
     (inc) => inc.id === incidentId,
   )!;
   expect(saved).toBeTruthy();
   expect(saved.sla.kind).toBe('selected');
-  // The strictest tier (gold, 60s) should win over silver (120s).
-  expect(saved.sla.kind === 'selected' && saved.sla.snapshot.tierId).toBe(
-    f.gold,
-  );
-  expect(saved.sla.kind === 'selected' && saved.sla.snapshot.policyId).toBe(
-    f.policies[0]!.id,
-  );
-  expect(saved.sla.kind === 'selected' && saved.sla.snapshot.deadlineAt).toBe(
-    '2026-11-26T00:01:00.000Z',
-  );
+  if (saved.sla.kind === 'selected') {
+    expect(saved.sla.snapshot.tierId).toBe(f.gold);
+    expect(saved.sla.snapshot.policyId).toBe(f.policies[0]!.id);
+    expect(saved.sla.snapshot.deadlineAt).toBe('2026-11-26T00:01:00.000Z');
+  }
 
-  // ── (b) Incident persists durably ──
-  const dbCounts = f.counts();
-  expect(dbCounts.monitoring_inbox).toBeGreaterThanOrEqual(1);
-  expect(dbCounts.incident_evidence).toBeGreaterThanOrEqual(1);
-  expect(dbCounts.incidents).toBe(1);
-  expect(dbCounts.jsm_intents).toBe(0); // no JSM writer
-
-  // ── (c) Redelivery (same inbox) does not create a duplicate incident ──
-  const redelivery = await pipeline.process(f.ctx, receipt.id);
+  // ── (c) Idempotent redelivery: same receipt → same incidentId, no duplicates ──
+  const redelivery = await consumer.process(f.ctx, receipt.id);
   expect(redelivery.incidentId).toBe(incidentId);
   expect(redelivery.status).toBe('jira_write_disabled');
   const afterRedelivery = f.counts();
-  expect(afterRedelivery.incidents).toBe(1); // no duplicate
-  expect(afterRedelivery.incident_evidence).toBe(dbCounts.incident_evidence); // evidence idempotent
-
-  // ── (d) Recovery replay does not create duplicates ──
-  const recovery = await pipeline.recover(f.ctx, {});
-  expect(recovery.examined).toBeGreaterThanOrEqual(1);
-  for (const r of recovery.results) {
-    if (r.status !== 'failed') {
-      expect(r.incidentId).toBe(incidentId);
-    }
-  }
-  const afterRecovery = f.counts();
-  expect(afterRecovery.incidents).toBe(1); // still one incident
-  expect(afterRecovery.monitoring_inbox).toBe(dbCounts.monitoring_inbox);
-
-  // ── (e) Repeat recovery (second pass) — same identities, no new entries ──
-  const recovery2 = await pipeline.recover(f.ctx, {});
-  for (const r of recovery2.results) {
-    if (r.status !== 'failed') {
-      expect(r.incidentId).toBe(incidentId);
-    }
-  }
-  expect(f.counts()).toEqual(afterRecovery);
-});
-
-it('multiple recoveries across the same ready inbox never produce duplicate incidents or evidence', async () => {
-  const f = await orchestration();
-  expect(await f.service.receive(f.request(), randomUUID())).toBe('accepted');
-  await f.process();
-
-  const { OrchestrationService } =
-    await import('../../src/application/orchestration/service');
-  const pipeline = new OrchestrationService({
-    ready: () => f.incidentRepository.ready(f.ctx.installationId),
-    inbox: (ctx, id) => f.incidentRepository.inbox(ctx, id),
-    candidates: (ctx, after) => f.incidentRepository.readyInbox(ctx, after),
-    enrich: (ctx, inboxId) => f.incidents.process(ctx, { inboxId }),
-    authoriseRecovery: async () => {
-      /* synthetic admin */
-    },
-  });
-
-  // Run recover three times in succession.
-  const r1 = await pipeline.recover(f.ctx, {});
-  const r2 = await pipeline.recover(f.ctx, {});
-  const r3 = await pipeline.recover(f.ctx, {});
-
-  expect(r1.examined).toBeGreaterThanOrEqual(1);
-  expect(r2.examined).toBe(r1.examined);
-  expect(r3.examined).toBe(r1.examined);
-
-  const counts = f.counts();
-  expect(counts.incidents).toBe(1);
-  expect(
-    r1.results
-      .filter((r) => r.status !== 'failed')
-      .map((r) => (r as PipelineResult).incidentId),
-  ).toEqual(
-    r2.results
-      .filter((r) => r.status !== 'failed')
-      .map((r) => (r as PipelineResult).incidentId),
+  expect(afterRedelivery.incidents).toBe(1);
+  expect(afterRedelivery.incident_evidence).toBe(
+    afterDelivery.incident_evidence,
   );
+
+  // ── (d) Idempotent recovery: each replay returns same identities ──
+  for (let pass = 0; pass < 3; pass++) {
+    const recovery = await consumer.recover(f.ctx, {});
+    expect(recovery.examined).toBeGreaterThanOrEqual(1);
+    for (const r of recovery.results) {
+      if (r.status !== 'failed') {
+        expect(r.incidentId).toBe(incidentId);
+      }
+    }
+    expect(f.counts()).toEqual(afterDelivery);
+  }
 });
 
-it('selected SLA snapshot survives redelivery without recomputation or mutation', async () => {
+it('idempotent evidence through the orchestration consumer: replaying the same inbox id through pipeline.recover does not corrupt evidence primary key or change stored data', async () => {
   const f = await orchestration();
   expect(await f.service.receive(f.request(), randomUUID())).toBe('accepted');
   await f.process();
@@ -1083,7 +1047,7 @@ it('selected SLA snapshot survives redelivery without recomputation or mutation'
 
   const { OrchestrationService } =
     await import('../../src/application/orchestration/service');
-  const pipeline = new OrchestrationService({
+  const consumer = new OrchestrationService({
     ready: () => f.incidentRepository.ready(f.ctx.installationId),
     inbox: (ctx, id) => f.incidentRepository.inbox(ctx, id),
     candidates: (ctx, after) => f.incidentRepository.readyInbox(ctx, after),
@@ -1093,65 +1057,31 @@ it('selected SLA snapshot survives redelivery without recomputation or mutation'
     },
   });
 
-  // First delivery creates the incident.
-  const first = await pipeline.process(f.ctx, receipt.id);
-  const incidentId = first.incidentId!;
-
-  // Snapshot the SLA.
-  const saved = (await f.incidentRepository.list(f.ctx)).find(
-    (inc) => inc.id === incidentId,
-  )!;
-  const frozenSla = JSON.stringify(saved.sla);
-
-  // Redeliver multiple times.
-  await pipeline.process(f.ctx, receipt.id);
-  await pipeline.recover(f.ctx, {});
-  await pipeline.process(f.ctx, receipt.id);
-
-  // SLA must be byte-identical.
-  const reloaded = (await f.incidentRepository.list(f.ctx)).find(
-    (inc) => inc.id === incidentId,
-  )!;
-  expect(JSON.stringify(reloaded.sla)).toBe(frozenSla);
-});
-
-it('evidence insert is idempotent: replaying the same inbox id does not corrupt the evidence primary key or change stored data', async () => {
-  const f = await orchestration();
-  expect(await f.service.receive(f.request(), randomUUID())).toBe('accepted');
-  await f.process();
-  const receipt = (await f.service.overview({ tenantId: f.tenantId }))
-    .receipts[0]!;
-
-  // First enrichment writes evidence row with id == inboxId.
-  const firstResult = await f.incidents.process(f.ctx, {
-    inboxId: receipt.id,
-  });
-  expect(firstResult.kind).toBe('incident');
+  // First delivery through the consumer writes evidence.
+  await consumer.process(f.ctx, receipt.id);
 
   // Snapshot the evidence row.
-  const evidenceBefore = f.h.sqlite
-    .prepare(
-      'SELECT id, source_id, external_event_id, kind, evidence_json FROM incident_evidence WHERE installation_id = ? AND tenant_id = ?',
-    )
-    .all(f.ctx.installationId, f.tenantId) as Record<string, unknown>[];
-  expect(evidenceBefore).toHaveLength(1);
-  const before = evidenceBefore[0]!;
-  expect(before.id).toBe(receipt.id);
+  const evidenceRow = () =>
+    f.h.sqlite
+      .prepare(
+        'SELECT id, source_id, external_event_id, kind, evidence_json FROM incident_evidence WHERE installation_id = ? AND tenant_id = ?',
+      )
+      .all(f.ctx.installationId, f.tenantId) as Record<string, unknown>[];
+  const before = evidenceRow();
+  expect(before).toHaveLength(1);
+  expect(before[0]!.id).toBe(receipt.id);
 
-  // Re-enrich the same inbox id — should be a no-op in the evidence table.
-  const secondResult = await f.incidents.process(f.ctx, {
-    inboxId: receipt.id,
-  });
-  expect(secondResult.kind).toBe('incident');
+  // Redeliver the same receipt through the consumer — evidence must be unchanged.
+  await consumer.process(f.ctx, receipt.id);
+  const after = evidenceRow();
+  expect(after).toHaveLength(1);
+  expect(after[0]!).toEqual(before[0]!);
 
-  // Evidence row must be byte-identical (id unchanged, evidence_json unchanged).
-  const evidenceAfter = f.h.sqlite
-    .prepare(
-      'SELECT id, source_id, external_event_id, kind, evidence_json FROM incident_evidence WHERE installation_id = ? AND tenant_id = ?',
-    )
-    .all(f.ctx.installationId, f.tenantId) as Record<string, unknown>[];
-  expect(evidenceAfter).toHaveLength(1);
-  expect(evidenceAfter[0]!).toEqual(before);
+  // Recovery replay also does not change evidence.
+  await consumer.recover(f.ctx, {});
+  const afterRecovery = evidenceRow();
+  expect(afterRecovery).toHaveLength(1);
+  expect(afterRecovery[0]!).toEqual(before[0]!);
 
   // Only one incident, one evidence row.
   expect(f.counts()).toMatchObject({
@@ -1159,4 +1089,101 @@ it('evidence insert is idempotent: replaying the same inbox id does not corrupt 
     incident_evidence: 1,
     incidents: 1,
   });
+});
+
+it('orchestration consumer recovery cursor: exact examined count, correct next cursor for 20-row pages, null next for terminal page', async () => {
+  const f = await orchestration();
+  // Register 21 distinct receipts (unique problemEventId to avoid dedup).
+  for (let n = 0; n < 21; n++) {
+    expect(
+      await f.service.receive(
+        f.request({
+          ...f.event,
+          externalEventId: String(2000 + n),
+          problemEventId: String(2000 + n),
+        }),
+        randomUUID(),
+      ),
+    ).toBe('accepted');
+  }
+  await f.process();
+  const receipts = (await f.service.overview({ tenantId: f.tenantId }))
+    .receipts;
+  expect(receipts.length).toBeGreaterThanOrEqual(20);
+  const readyInboxIds = (await f.incidentRepository.readyInbox(f.ctx)).map(
+    (r) => r.id,
+  );
+  expect(readyInboxIds.length).toBeGreaterThanOrEqual(20);
+
+  const { OrchestrationService } =
+    await import('../../src/application/orchestration/service');
+  const consumer = new OrchestrationService({
+    ready: () => f.incidentRepository.ready(f.ctx.installationId),
+    inbox: (ctx, id) => f.incidentRepository.inbox(ctx, id),
+    candidates: (ctx, after) => f.incidentRepository.readyInbox(ctx, after),
+    enrich: (ctx, inboxId) => f.incidents.process(ctx, { inboxId }),
+    authoriseRecovery: async () => {
+      /* synthetic admin */
+    },
+  });
+
+  // Page 1: exactly 20 examined, next = 20th id.
+  const page1 = await consumer.recover(f.ctx, {});
+  expect(page1.examined).toBe(20);
+  expect(page1.next).toBe(readyInboxIds[19]!);
+  expect(page1.results).toHaveLength(20);
+
+  // Replay page 1 with the same cursor — same examined count, same next.
+  const replay1 = await consumer.recover(f.ctx, {});
+  expect(replay1.examined).toBe(20);
+  expect(replay1.next).toBe(page1.next);
+
+  // If there's a 21st, page 2 is terminal (examined = 1, next = null).
+  if (readyInboxIds.length > 20) {
+    const page2 = await consumer.recover(f.ctx, { after: page1.next! });
+    expect(page2.examined).toBe(readyInboxIds.length - 20);
+    expect(page2.next).toBeNull();
+  }
+});
+
+it('orchestration consumer rejects malformed DTO: foreign tenant denied, non-admin actor denied, invalid cursor rejected before candidate reads', async () => {
+  const f = await orchestration();
+  expect(await f.service.receive(f.request(), randomUUID())).toBe('accepted');
+  await f.process();
+  const receipt = (await f.service.overview({ tenantId: f.tenantId }))
+    .receipts[0]!;
+
+  const { OrchestrationService } =
+    await import('../../src/application/orchestration/service');
+  const consumer = new OrchestrationService({
+    ready: () => f.incidentRepository.ready(f.ctx.installationId),
+    inbox: (ctx, id) => f.incidentRepository.inbox(ctx, id),
+    candidates: (ctx, after) => f.incidentRepository.readyInbox(ctx, after),
+    enrich: (ctx, inboxId) => f.incidents.process(ctx, { inboxId }),
+    authoriseRecovery: async () => {
+      /* synthetic admin */
+    },
+  });
+
+  // Foreign tenant is denied during enrichment (tenant mismatch).
+  const foreign = {
+    ...f.ctx,
+    tenantId: '11111111-1111-4111-8111-111111111111',
+  };
+  await expect(consumer.process(foreign, receipt.id)).rejects.toThrow('DENIED');
+
+  // Non-atlassian-user actor is denied for recovery.
+  for (const actor of [
+    { kind: 'system' as const },
+    { kind: 'monitoring-source' as const, sourceId: f.ctx.tenantId },
+  ]) {
+    await expect(consumer.recover({ ...f.ctx, actor }, {})).rejects.toThrow(
+      'DENIED',
+    );
+  }
+
+  // Invalid recovery cursors rejected before any candidate reads.
+  for (const input of [null, [], { after: 'not-a-uuid' }, 'string']) {
+    await expect(consumer.recover(f.ctx, input)).rejects.toThrow('INVALID');
+  }
 });

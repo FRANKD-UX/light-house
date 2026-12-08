@@ -235,6 +235,9 @@ export function incidentOverview(
       'ambiguous',
       'manual_review',
       'linked',
+      'classification_required',
+      'configuration_required',
+      'jira_write_disabled',
     ]);
     let issueId: string | null = null,
       issueKey: string | null = null;
@@ -381,6 +384,13 @@ export function incidentRecovery(input: unknown): IncidentRecovery {
       'awaiting_problem',
       'manual_triage',
       'jira_write_disabled',
+      'pending',
+      'retry_wait',
+      'ambiguous',
+      'manual_review',
+      'linked',
+      'classification_required',
+      'configuration_required',
       'failed',
     ]);
     if (status === 'failed')

@@ -35,10 +35,6 @@ export function database() {
         /ON DUPLICATE KEY UPDATE (?:id = id|correlation_id = correlation_id)/,
         'ON CONFLICT DO NOTHING',
       );
-      adapted = adapted.replace(
-        /^INSERT IGNORE INTO /i,
-        'INSERT OR IGNORE INTO ',
-      );
       if (query.includes('ON DUPLICATE KEY UPDATE role'))
         adapted = query.replace(
           'ON DUPLICATE KEY UPDATE',
