@@ -11,6 +11,7 @@ export type PipelineStatus =
   | 'awaiting_problem'
   | 'manual_triage'
   | 'jira_write_disabled'
+  | 'jsm_schema_not_ready'
   | 'pending'
   | 'retry_wait'
   | 'ambiguous'
@@ -85,7 +86,7 @@ export class OrchestrationService {
     if (!this.deps.jsm) return result('jira_write_disabled', incident.id);
     // Optional writer path: frozen readiness→configured(existing intent OR configuration)→create lifecycle.
     if (!(await this.deps.jsm.ready(ctx)))
-      return result('incident_schema_not_ready', incident.id);
+      return result('jsm_schema_not_ready', incident.id);
     if (!(await this.deps.jsm.configured(ctx, incident.id)))
       return result('configuration_required', incident.id);
     const jsmResult = await this.deps.jsm.create(ctx, incident.id);

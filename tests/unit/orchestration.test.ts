@@ -449,13 +449,14 @@ it('optional writer path invokes frozen readiness/configured/create lifecycle wi
     'configuration_required',
   );
 
-  // readiness gate: jsm.ready returns false → jsm_schema_not_ready
+  // readiness gate: jsm.ready returns false → jsm_schema_not_ready with same incidentId
   ready.mockResolvedValueOnce(false);
   (f.deps as Record<string, unknown>).jsm = { ready, configured, create };
   const svc2 = new OrchestrationService(f.deps as OrchestrationDependencies);
-  expect((await svc2.process(f.ctx, f.entry.inboxId)).status).toBe(
-    'incident_schema_not_ready',
-  );
+  const readyResult = await svc2.process(f.ctx, f.entry.inboxId);
+  expect(readyResult.status).toBe('jsm_schema_not_ready');
+  expect(readyResult.incidentId).toBe(f.incident.id);
+  expect(readyResult.inboxId).toBe(f.entry.inboxId);
   expect(create).toHaveBeenCalledTimes(7); // unchanged — create was never called on this path
   expect(ready).toHaveBeenCalled();
 

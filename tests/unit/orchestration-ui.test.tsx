@@ -133,6 +133,30 @@ it('shows jira_write_disabled status in recovery results', async () => {
     after: '',
   });
 });
+
+it('renders jsm_schema_not_ready recovery result with incident ID', async () => {
+  await admin();
+  const id = randomUUID();
+  const incidentId = randomUUID();
+  vi.mocked(invoke).mockResolvedValueOnce(
+    response({
+      examined: 1,
+      next: null,
+      results: [{ inboxId: id, status: 'jsm_schema_not_ready', incidentId }],
+    }),
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Scan up to 20 ready receipts' }),
+  );
+  await screen.findByText(
+    `Receipt ${id}: jsm_schema_not_ready; incident ${incidentId}.`,
+  );
+  expect(invoke).toHaveBeenLastCalledWith('incidents', {
+    action: 'recover',
+    tenantId,
+    after: '',
+  });
+});
 it('projects a bounded fixed response and rejects mismatched counts, cursors, IDs and arbitrary categories', () => {
   const id = randomUUID(),
     incidentId = randomUUID();
@@ -169,6 +193,30 @@ it('projects a bounded fixed response and rejects mismatched counts, cursors, ID
     ],
   });
   const row = { inboxId: id, status: 'awaiting_problem', incidentId: null };
+  // jsm_schema_not_ready decoding: requires incidentId, preserves it through round-trip
+  expect(
+    incidentRecovery({
+      examined: 1,
+      next: null,
+      results: [{ inboxId: id, status: 'jsm_schema_not_ready', incidentId }],
+    }),
+  ).toEqual({
+    examined: 1,
+    next: null,
+    results: [
+      { inboxId: id, status: 'jsm_schema_not_ready', incidentId, code: null },
+    ],
+  });
+  // jsm_schema_not_ready without incidentId is rejected
+  expect(() =>
+    incidentRecovery({
+      examined: 1,
+      next: null,
+      results: [
+        { inboxId: id, status: 'jsm_schema_not_ready', incidentId: null },
+      ],
+    }),
+  ).toThrow();
   for (const value of [
     null,
     { examined: 0, next: null, results: [row] },
