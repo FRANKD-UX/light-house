@@ -1252,7 +1252,13 @@ it('registered worker ingress→queue→consume→durable: gold SLA, jira_write_
     sdk.requestJira.mockImplementation(async () => ({
       ok: true,
       json: async () => ({
-        permissions: { ADMINISTER: { havePermission: true } },
+        permissions: {
+          ADMINISTER: {
+            havePermission: true,
+            key: 'ADMINISTER',
+            type: 'GLOBAL',
+          },
+        },
       }),
     }));
     sdk.push.mockResolvedValue(undefined);
@@ -1302,6 +1308,32 @@ it('registered worker ingress→queue→consume→durable: gold SLA, jira_write_
     // ── Redelivery: byte-identical durable rows ──
     await monitoringConsume({ ...job, retryContext: { retryCount: 1 } });
     expect(tables()).toEqual(afterConsume);
+
+    // ── Registered recovery: actual exported incidents/recover → jira_write_disabled ──
+    const { handler } = await import('../../src/index');
+    const resolveIncidents = (payload: unknown) =>
+      handler(
+        {
+          call: { functionKey: 'incidents', payload },
+          context: {},
+        },
+        { principal: { accountId: f.h.session.accountId } },
+      );
+    const recovery = await resolveIncidents({
+      action: 'recover',
+      tenantId: f.tenantId,
+    });
+    const row = {
+      inboxId: job.body.inboxId,
+      status: 'jira_write_disabled',
+      incidentId: saved!.id,
+    };
+    expect(recovery).toMatchObject({
+      ok: true,
+      value: { examined: 1, next: null, results: [row] },
+    });
+    // Durable rows are unchanged after recovery.
+    expect(tables()).toEqual(afterConsume);
   } finally {
     info.mockRestore();
     vi.useRealTimers();
@@ -1330,7 +1362,13 @@ it('disconnected enrichment callback: consumer maps receipt but produces [1,0,0]
     sdk.requestJira.mockImplementation(async () => ({
       ok: true,
       json: async () => ({
-        permissions: { ADMINISTER: { havePermission: true } },
+        permissions: {
+          ADMINISTER: {
+            havePermission: true,
+            key: 'ADMINISTER',
+            type: 'GLOBAL',
+          },
+        },
       }),
     }));
     sdk.push.mockResolvedValue(undefined);
