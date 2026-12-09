@@ -359,6 +359,8 @@ describe('incident trusted runtime resolver wiring', () => {
             {
               incidentId: rows[0]!.id,
               state: 'linked',
+              issue_id: '10001',
+              issue_key: 'SYN-1234',
             },
           ]
         : [{ ready: 1, schema_version: 4 }],
@@ -780,19 +782,32 @@ describe('dashboard jsmLinks privacy contract', () => {
             {
               incidentId: rows[0]!.id,
               state: 'linked',
-              issue_id: 'JIRA-1234',
+              issue_id: '10001',
+              issue_key: 'SYN-1234',
             },
             {
               incidentId: rows[0]!.id,
               state: 'linked',
               issue_id: null,
+              issue_key: null,
             },
-            { incidentId: rows[1]!.id, state: 'pending', issue_id: null },
-            { incidentId: rows[1]!.id, state: 'ambiguous', issue_id: null },
+            {
+              incidentId: rows[1]!.id,
+              state: 'pending',
+              issue_id: null,
+              issue_key: null,
+            },
+            {
+              incidentId: rows[1]!.id,
+              state: 'ambiguous',
+              issue_id: null,
+              issue_key: null,
+            },
             {
               incidentId: rows[2]!.id,
               state: 'jira_write_disabled',
               issue_id: null,
+              issue_key: null,
             },
           ]
         : [{ ready: 1, schema_version: 4 }],
@@ -842,7 +857,8 @@ describe('dashboard jsmLinks privacy contract', () => {
             {
               incidentId: rows[0]!.id,
               state: 'linked',
-              issue_id: 'JIRA-5678',
+              issue_id: '5678',
+              issue_key: 'SYN-5678',
             },
           ]
         : [{ ready: 1, schema_version: 4 }],
@@ -928,6 +944,7 @@ describe('dashboard jsmLinks privacy contract', () => {
               incidentId: rows[0]!.id,
               state: 'linked',
               issue_id: null,
+              issue_key: null,
             },
           ]
         : [{ ready: 1, schema_version: 4 }],
@@ -941,5 +958,99 @@ describe('dashboard jsmLinks privacy contract', () => {
     if (!result.ok) throw new Error('fixture');
     const value = result.value as { jsmLinks: unknown[] };
     expect(value.jsmLinks).toHaveLength(0);
+  });
+});
+
+describe('dashboard jsmLinks malformed identity pair rejection', () => {
+  const validId = '10001';
+  const validKey = 'SYN-1234';
+  const rows = Array.from({ length: 1 }, () => incident());
+  function handler() {
+    vi.mocked(SqlIncidentRepository.prototype.list).mockResolvedValue(rows);
+    return createIncidentHandlers();
+  }
+  function mockIntent(overrides: Record<string, unknown>) {
+    const base = {
+      incidentId: rows[0]!.id,
+      state: 'linked',
+      issue_id: validId,
+      issue_key: validKey,
+    };
+    runtime.rows.mockImplementation(async (query: string) =>
+      query.includes('FROM jsm_intents')
+        ? [{ ...base, ...overrides }]
+        : [{ ready: 1, schema_version: 4 }],
+    );
+  }
+  it('rejects blank issue_id (empty string)', async () => {
+    const h = handler();
+    mockIntent({ issue_id: '' });
+    const result = await h.request(
+      { accountId: 'synthetic-user' },
+      { action: 'overview', tenantId: tenant },
+    );
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) throw new Error('fixture');
+    expect((result.value as { jsmLinks: unknown[] }).jsmLinks).toHaveLength(0);
+  });
+  it('rejects malformed issue_id (non-numeric)', async () => {
+    const h = handler();
+    mockIntent({ issue_id: 'not-a-number' });
+    const result = await h.request(
+      { accountId: 'synthetic-user' },
+      { action: 'overview', tenantId: tenant },
+    );
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) throw new Error('fixture');
+    expect((result.value as { jsmLinks: unknown[] }).jsmLinks).toHaveLength(0);
+  });
+  it('rejects null issue_key', async () => {
+    const h = handler();
+    mockIntent({ issue_key: null });
+    const result = await h.request(
+      { accountId: 'synthetic-user' },
+      { action: 'overview', tenantId: tenant },
+    );
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) throw new Error('fixture');
+    expect((result.value as { jsmLinks: unknown[] }).jsmLinks).toHaveLength(0);
+  });
+  it('rejects blank issue_key (empty string)', async () => {
+    const h = handler();
+    mockIntent({ issue_key: '' });
+    const result = await h.request(
+      { accountId: 'synthetic-user' },
+      { action: 'overview', tenantId: tenant },
+    );
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) throw new Error('fixture');
+    expect((result.value as { jsmLinks: unknown[] }).jsmLinks).toHaveLength(0);
+  });
+  it('rejects malformed issue_key (no dash, wrong format)', async () => {
+    const h = handler();
+    mockIntent({ issue_key: 'bogus' });
+    const result = await h.request(
+      { accountId: 'synthetic-user' },
+      { action: 'overview', tenantId: tenant },
+    );
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) throw new Error('fixture');
+    expect((result.value as { jsmLinks: unknown[] }).jsmLinks).toHaveLength(0);
+  });
+  it('emits positive marker with valid BOTH issue_id and issue_key', async () => {
+    const h = handler();
+    mockIntent({}); // base has valid both
+    const result = await h.request(
+      { accountId: 'synthetic-user' },
+      { action: 'overview', tenantId: tenant },
+    );
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) throw new Error('fixture');
+    const value = result.value as { jsmLinks: unknown[] };
+    expect(value.jsmLinks).toHaveLength(1);
+    expect(value.jsmLinks[0]).toEqual({
+      incidentId: rows[0]!.id,
+      linked: true,
+    });
   });
 });

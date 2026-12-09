@@ -207,8 +207,9 @@ export function createIncidentHandlers() {
                         incidentId: string;
                         state: string;
                         issue_id: string | null;
+                        issue_key: string | null;
                       }>(
-                        `SELECT incident_id AS incidentId, state, issue_id FROM jsm_intents WHERE installation_id = ? AND tenant_id = ? AND incident_id IN (${page.map(() => '?').join(', ')})`,
+                        `SELECT incident_id AS incidentId, state, issue_id, issue_key FROM jsm_intents WHERE installation_id = ? AND tenant_id = ? AND incident_id IN (${page.map(() => '?').join(', ')})`,
                         [
                           installationId,
                           ctx.tenantId,
@@ -218,7 +219,13 @@ export function createIncidentHandlers() {
                     )
                       .filter(
                         (row) =>
-                          row.state === 'linked' && row.issue_id !== null,
+                          row.state === 'linked' &&
+                          typeof row.issue_id === 'string' &&
+                          /^[1-9][0-9]{0,19}$/.test(row.issue_id) &&
+                          typeof row.issue_key === 'string' &&
+                          /^[A-Z][A-Z0-9_]{0,29}-[1-9][0-9]{0,19}$/.test(
+                            row.issue_key,
+                          ),
                       )
                       .map((row) => ({
                         incidentId: row.incidentId,
