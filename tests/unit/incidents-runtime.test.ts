@@ -375,9 +375,7 @@ describe('incident trusted runtime resolver wiring', () => {
     expect(JSON.stringify(result)).not.toContain(ctx.installationId);
     expect(result).toMatchObject({
       value: {
-        jsmLinks: [
-          { incidentId: rows[0]!.id, linked: true },
-        ],
+        jsmLinks: [{ incidentId: rows[0]!.id, linked: true }],
       },
     });
     expect(runtime.rows).toHaveBeenCalledWith(
@@ -773,16 +771,29 @@ describe('incident schema and monitoring downstream workers', () => {
   });
 });
 describe('dashboard jsmLinks privacy contract', () => {
-  it('only emits linked:true entries and filters all non-linked states', async () => {
+  it('only emits linked:true entries with confirmed Jira identity, filtering non-linked and incomplete', async () => {
     const rows = Array.from({ length: 3 }, () => incident());
     vi.mocked(SqlIncidentRepository.prototype.list).mockResolvedValue(rows);
     runtime.rows.mockImplementation(async (query: string) =>
       query.includes('FROM jsm_intents')
         ? [
-            { incidentId: rows[0]!.id, state: 'linked' },
-            { incidentId: rows[1]!.id, state: 'pending' },
-            { incidentId: rows[1]!.id, state: 'ambiguous' },
-            { incidentId: rows[2]!.id, state: 'jira_write_disabled' },
+            {
+              incidentId: rows[0]!.id,
+              state: 'linked',
+              issue_id: 'JIRA-1234',
+            },
+            {
+              incidentId: rows[0]!.id,
+              state: 'linked',
+              issue_id: null,
+            },
+            { incidentId: rows[1]!.id, state: 'pending', issue_id: null },
+            { incidentId: rows[1]!.id, state: 'ambiguous', issue_id: null },
+            {
+              incidentId: rows[2]!.id,
+              state: 'jira_write_disabled',
+              issue_id: null,
+            },
           ]
         : [{ ready: 1, schema_version: 4 }],
     );
@@ -827,7 +838,13 @@ describe('dashboard jsmLinks privacy contract', () => {
     vi.mocked(SqlIncidentRepository.prototype.list).mockResolvedValue(rows);
     runtime.rows.mockImplementation(async (query: string) =>
       query.includes('FROM jsm_intents')
-        ? [{ incidentId: rows[0]!.id, state: 'linked' }]
+        ? [
+            {
+              incidentId: rows[0]!.id,
+              state: 'linked',
+              issue_id: 'JIRA-5678',
+            },
+          ]
         : [{ ready: 1, schema_version: 4 }],
     );
     const handlers = createIncidentHandlers();
@@ -839,9 +856,9 @@ describe('dashboard jsmLinks privacy contract', () => {
     );
     expect(overview).toMatchObject({ ok: true });
     if (!overview.ok) throw new Error('fixture');
-    expect(
-      (overview.value as { jsmLinks: unknown[] }).jsmLinks,
-    ).toHaveLength(1);
+    expect((overview.value as { jsmLinks: unknown[] }).jsmLinks).toHaveLength(
+      1,
+    );
     // But mutations requiring Jira admin ARE denied.
     vi.mocked(InventoryService.prototype.admin).mockRejectedValueOnce(
       new InventoryError('DENIED'),
@@ -852,6 +869,35 @@ describe('dashboard jsmLinks privacy contract', () => {
         { action: 'migrate', tenantId: tenant },
       ),
     ).toMatchObject({ ok: false, code: 'DENIED' });
+  });
+  it('rejects jsmLinks with extra keys beyond {incidentId, linked} in decoder', () => {
+    const i = incident();
+    // overbroad: includes issueId which doesn't belong in the marker contract.
+    const overbroad = {
+      incidents: [i],
+      policies: [],
+      next: null,
+      jsmLinks: [{ incidentId: i.id, linked: true, issueId: '100' }],
+    };
+    expect(() => incidentOverview(overbroad, tenant)).toThrow(
+      'INVALID_RESPONSE',
+    );
+    // Also reject issueKey leaking through.
+    const withKey = {
+      incidents: [i],
+      policies: [],
+      next: null,
+      jsmLinks: [{ incidentId: i.id, linked: true, issueKey: 'SYN-1' }],
+    };
+    expect(() => incidentOverview(withKey, tenant)).toThrow('INVALID_RESPONSE');
+    // Missing required field.
+    const missing = {
+      incidents: [i],
+      policies: [],
+      next: null,
+      jsmLinks: [{ incidentId: i.id }],
+    };
+    expect(() => incidentOverview(missing, tenant)).toThrow('INVALID_RESPONSE');
   });
   it('rejects jsmLinks without linked:true in contract decoder', () => {
     const i = incident();
@@ -870,5 +916,30 @@ describe('dashboard jsmLinks privacy contract', () => {
       jsmLinks: [{ incidentId: incident().id, linked: false }],
     };
     expect(() => incidentOverview(falsey, tenant)).toThrow('INVALID_RESPONSE');
+  });
+  it('filters linked rows without a confirmed Jira identity (null issue_id)', async () => {
+    const rows = Array.from({ length: 1 }, () => incident());
+    vi.mocked(SqlIncidentRepository.prototype.list).mockResolvedValue(rows);
+    // linked state but issue_id is NULL — incomplete identity, must be excluded.
+    runtime.rows.mockImplementation(async (query: string) =>
+      query.includes('FROM jsm_intents')
+        ? [
+            {
+              incidentId: rows[0]!.id,
+              state: 'linked',
+              issue_id: null,
+            },
+          ]
+        : [{ ready: 1, schema_version: 4 }],
+    );
+    const handlers = createIncidentHandlers();
+    const result = await handlers.request(
+      { accountId: 'synthetic-user' },
+      { action: 'overview', tenantId: tenant },
+    );
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) throw new Error('fixture');
+    const value = result.value as { jsmLinks: unknown[] };
+    expect(value.jsmLinks).toHaveLength(0);
   });
 });

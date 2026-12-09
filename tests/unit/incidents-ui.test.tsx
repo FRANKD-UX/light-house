@@ -426,22 +426,24 @@ it('shows Linked in Jira with confirmed link and no-Jira-link message without on
     incidents: [incident],
     policies: [],
     next: null,
-    jsmLinks: [
-      { incidentId: id, linked: true },
-    ],
+    jsmLinks: [{ incidentId: id, linked: true }],
   };
   await choose();
   await load();
   fireEvent.click(screen.getByRole('button', { name: 'Open incident ' + id }));
   expect(screen.getByText('Linked in Jira')).toBeTruthy();
   // Contract decoder rejects non-linked:true entries, old-style entries, and
-  // entries with issueId/issueKey leaking through.
+  // entries with issueId/issueKey leaking through. Also rejects overbroad
+  // marker objects that carry extra keys beyond {incidentId, linked}.
   for (const link of [
     { incidentId: other, linked: true },
     { incidentId: id, linked: 1 },
     { incidentId: id, linked: false },
     { incidentId: id, state: 'linked', issueId: '100', issueKey: 'SYN-1' },
     { incidentId: id, state: 'ambiguous', issueId: null, issueKey: null },
+    { incidentId: id, linked: true, issueId: '100' },
+    { incidentId: id, linked: true, issueKey: 'SYN-1' },
+    { incidentId: id, linked: true, state: 'linked' },
   ])
     expect(() =>
       incidentOverview(

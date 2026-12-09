@@ -221,6 +221,12 @@ export function incidentOverview(
     throw new Error('INVALID_RESPONSE');
   const jsmLinks = rawLinks.map((raw: unknown) => {
     const link = object(raw);
+    const allowedKeys = ['incidentId', 'linked'];
+    if (
+      Object.keys(link).length !== allowedKeys.length ||
+      Object.keys(link).some((key) => !allowedKeys.includes(key))
+    )
+      throw new Error('INVALID_RESPONSE');
     const incidentId = uuid(link.incidentId);
     if (!incidents.some((i) => i.id === incidentId))
       throw new Error('INVALID_RESPONSE');
