@@ -1,7 +1,7 @@
-name: Validate exact candidate
+name: Validate exact successor
 on:
   push:
-    branches: [ci/sprint-5-exact-run]
+    branches: [ci/sprint-5-successor-run]
 permissions:
   contents: read
 jobs:
@@ -12,12 +12,12 @@ jobs:
       - name: Checkout exact candidate SHA
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: db08c86d2daf5b1c1a3987d200c7261f33dcefaa
+          ref: b119fe6bacf5d6da9e1014a0bfce4972a1abe1e7
           persist-credentials: false
 
       - name: Verify exact candidate SHA
         run: |
-          EXPECTED="db08c86d2daf5b1c1a3987d200c7261f33dcefaa"
+          EXPECTED="b119fe6bacf5d6da9e1014a0bfce4972a1abe1e7"
           ACTUAL="$(git rev-parse HEAD)"
           echo "Expected: $EXPECTED"
           echo "Actual:   $ACTUAL"
