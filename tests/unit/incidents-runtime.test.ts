@@ -31,6 +31,7 @@ vi.mock('../../src/forge/inventory/boundary', () => ({
 }));
 import { createIncidentHandlers } from '../../src/forge/incidents/runtime';
 import { createMonitoringHandlers } from '../../src/forge/monitoring/handlers';
+import { incidentOverview } from '../../static/app/src/incident-contract';
 import { IncidentService } from '../../src/application/incidents/service';
 import { InventoryService } from '../../src/application/inventory/service';
 import { MonitoringService } from '../../src/application/monitoring/service';
@@ -358,8 +359,6 @@ describe('incident trusted runtime resolver wiring', () => {
             {
               incidentId: rows[0]!.id,
               state: 'linked',
-              issueId: '50',
-              issueKey: 'SYNTH-1',
             },
           ]
         : [{ ready: 1, schema_version: 4 }],
@@ -377,7 +376,7 @@ describe('incident trusted runtime resolver wiring', () => {
     expect(result).toMatchObject({
       value: {
         jsmLinks: [
-          { incidentId: rows[0]!.id, state: 'linked', issueKey: 'SYNTH-1' },
+          { incidentId: rows[0]!.id, linked: true },
         ],
       },
     });
@@ -771,5 +770,105 @@ describe('incident schema and monitoring downstream workers', () => {
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(
       'private downstream',
     );
+  });
+});
+describe('dashboard jsmLinks privacy contract', () => {
+  it('only emits linked:true entries and filters all non-linked states', async () => {
+    const rows = Array.from({ length: 3 }, () => incident());
+    vi.mocked(SqlIncidentRepository.prototype.list).mockResolvedValue(rows);
+    runtime.rows.mockImplementation(async (query: string) =>
+      query.includes('FROM jsm_intents')
+        ? [
+            { incidentId: rows[0]!.id, state: 'linked' },
+            { incidentId: rows[1]!.id, state: 'pending' },
+            { incidentId: rows[1]!.id, state: 'ambiguous' },
+            { incidentId: rows[2]!.id, state: 'jira_write_disabled' },
+          ]
+        : [{ ready: 1, schema_version: 4 }],
+    );
+    const handlers = createIncidentHandlers();
+    const result = await handlers.request(
+      { accountId: 'synthetic-user' },
+      { action: 'overview', tenantId: tenant },
+    );
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) throw new Error('fixture');
+    const value = result.value as { jsmLinks: unknown[] };
+    expect(value.jsmLinks).toHaveLength(1);
+    expect(value.jsmLinks[0]).toEqual({
+      incidentId: rows[0]!.id,
+      linked: true,
+    });
+  });
+  it('rejects tenant member without any read permission for overview', async () => {
+    const auth = vi.mocked(InventoryService.prototype.context);
+    auth.mockImplementation(async (_tenant: unknown, permission) => {
+      if (permission === 'read') throw new InventoryError('DENIED');
+      if (permission === 'configure') throw new InventoryError('DENIED');
+      return {
+        installationId: ctx.installationId,
+        tenantId: _tenant as string,
+        actor: { kind: 'atlassian-user', accountId: 'unauthorized' },
+      };
+    });
+    const handlers = createIncidentHandlers();
+    const result = await handlers.request(
+      { accountId: 'unauthorized' },
+      { action: 'overview', tenantId: tenant },
+    );
+    expect(result).toMatchObject({ ok: false, code: 'DENIED' });
+  });
+  it('rejects authorized IssueContext user lacking Jira admin from mutation but permits overview read', async () => {
+    // User has configure membership but NOT Jira admin.
+    vi.mocked(InventoryService.prototype.admin).mockRejectedValueOnce(
+      new InventoryError('DENIED'),
+    );
+    const rows = Array.from({ length: 2 }, () => incident());
+    vi.mocked(SqlIncidentRepository.prototype.list).mockResolvedValue(rows);
+    runtime.rows.mockImplementation(async (query: string) =>
+      query.includes('FROM jsm_intents')
+        ? [{ incidentId: rows[0]!.id, state: 'linked' }]
+        : [{ ready: 1, schema_version: 4 }],
+    );
+    const handlers = createIncidentHandlers();
+    // Overview read succeeds for a user with configure membership — the admin
+    // check only gates mutations (migrate, recover), not overview.
+    const overview = await handlers.request(
+      { accountId: 'synthetic-user' },
+      { action: 'overview', tenantId: tenant },
+    );
+    expect(overview).toMatchObject({ ok: true });
+    if (!overview.ok) throw new Error('fixture');
+    expect(
+      (overview.value as { jsmLinks: unknown[] }).jsmLinks,
+    ).toHaveLength(1);
+    // But mutations requiring Jira admin ARE denied.
+    vi.mocked(InventoryService.prototype.admin).mockRejectedValueOnce(
+      new InventoryError('DENIED'),
+    );
+    expect(
+      await handlers.request(
+        { accountId: 'synthetic-user' },
+        { action: 'migrate', tenantId: tenant },
+      ),
+    ).toMatchObject({ ok: false, code: 'DENIED' });
+  });
+  it('rejects jsmLinks without linked:true in contract decoder', () => {
+    const i = incident();
+    const valid = {
+      incidents: [i],
+      policies: [],
+      next: null,
+      jsmLinks: [{ incidentId: incident().id, linked: 1 }],
+    };
+    expect(() => incidentOverview(valid, tenant)).toThrow('INVALID_RESPONSE');
+    // linked:false should also be rejected.
+    const falsey = {
+      incidents: [i],
+      policies: [],
+      next: null,
+      jsmLinks: [{ incidentId: incident().id, linked: false }],
+    };
+    expect(() => incidentOverview(falsey, tenant)).toThrow('INVALID_RESPONSE');
   });
 });

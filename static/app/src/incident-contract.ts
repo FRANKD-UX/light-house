@@ -44,9 +44,7 @@ export interface IncidentOverview {
   policies: IncidentPolicy[];
   jsmLinks: {
     incidentId: string;
-    state: string;
-    issueId: string | null;
-    issueKey: string | null;
+    linked: true;
   }[];
 }
 const one = <T extends string>(input: unknown, values: readonly T[]): T => {
@@ -226,36 +224,8 @@ export function incidentOverview(
     const incidentId = uuid(link.incidentId);
     if (!incidents.some((i) => i.id === incidentId))
       throw new Error('INVALID_RESPONSE');
-    const state = one(link.state, [
-      'prepared',
-      'sending',
-      'reconciling',
-      'jsm_schema_not_ready',
-      'pending',
-      'retry_wait',
-      'ambiguous',
-      'manual_review',
-      'linked',
-      'classification_required',
-      'configuration_required',
-      'jira_write_disabled',
-    ]);
-    let issueId: string | null = null,
-      issueKey: string | null = null;
-    if (link.issueId !== null || link.issueKey !== null) {
-      if (
-        typeof link.issueId !== 'string' ||
-        !/^[1-9][0-9]{0,19}$/.test(link.issueId) ||
-        typeof link.issueKey !== 'string' ||
-        !/^[A-Z][A-Z0-9_]{0,29}-[1-9][0-9]{0,19}$/.test(link.issueKey)
-      )
-        throw new Error('INVALID_RESPONSE');
-      issueId = link.issueId;
-      issueKey = link.issueKey;
-    }
-    if ((state === 'linked') !== (issueId !== null))
-      throw new Error('INVALID_RESPONSE');
-    return { incidentId, state, issueId, issueKey };
+    if (link.linked !== true) throw new Error('INVALID_RESPONSE');
+    return { incidentId, linked: true as const };
   });
   if (new Set(jsmLinks.map((link) => link.incidentId)).size !== jsmLinks.length)
     throw new Error('INVALID_RESPONSE');

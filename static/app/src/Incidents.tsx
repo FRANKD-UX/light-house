@@ -517,8 +517,8 @@ export function Incidents() {
                 <dt>JSM integration</dt>
                 <dd>
                   {jsmLink
-                    ? `${jsmLink.state}${jsmLink.issueKey ? `: ${jsmLink.issueKey}` : ' — identity not confirmed'}`
-                    : 'No mapped JSM identity returned.'}
+                    ? 'Linked in Jira'
+                    : 'No confirmed Jira link returned.'}
                 </dd>
                 <dt>Correlation ID</dt>
                 <dd>{selected.correlationId}</dd>

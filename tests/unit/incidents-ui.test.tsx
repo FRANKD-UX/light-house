@@ -421,25 +421,27 @@ it('strictly projects incident/policy/result contracts and rejects foreign or in
   ).toContain('persisted');
 });
 
-it('keeps confirmed JSM identities visible after reload and rejects unbound mapping records', async () => {
+it('shows Linked in Jira with confirmed link and no-Jira-link message without one', async () => {
   current = {
     incidents: [incident],
     policies: [],
     next: null,
     jsmLinks: [
-      { incidentId: id, state: 'linked', issueId: '100', issueKey: 'SYN-1' },
+      { incidentId: id, linked: true },
     ],
   };
   await choose();
   await load();
   fireEvent.click(screen.getByRole('button', { name: 'Open incident ' + id }));
-  // JSM link is visible even though writes are disabled
-  expect(screen.getByText('linked: SYN-1')).toBeTruthy();
+  expect(screen.getByText('Linked in Jira')).toBeTruthy();
+  // Contract decoder rejects non-linked:true entries, old-style entries, and
+  // entries with issueId/issueKey leaking through.
   for (const link of [
-    { incidentId: other, state: 'linked', issueId: '100', issueKey: 'SYN-1' },
-    { incidentId: id, state: 'linked', issueId: null, issueKey: null },
-    { incidentId: id, state: 'ambiguous', issueId: '100', issueKey: 'SYN-1' },
-    { incidentId: id, state: 'linked', issueId: 'unsafe', issueKey: 'SYN-1' },
+    { incidentId: other, linked: true },
+    { incidentId: id, linked: 1 },
+    { incidentId: id, linked: false },
+    { incidentId: id, state: 'linked', issueId: '100', issueKey: 'SYN-1' },
+    { incidentId: id, state: 'ambiguous', issueId: null, issueKey: null },
   ])
     expect(() =>
       incidentOverview(
@@ -455,9 +457,7 @@ it('keeps confirmed JSM identities visible after reload and rejects unbound mapp
   ).toThrow();
   const duplicate = {
     incidentId: id,
-    state: 'ambiguous',
-    issueId: null,
-    issueKey: null,
+    linked: true,
   };
   expect(() =>
     incidentOverview(
@@ -487,4 +487,36 @@ it('configureJsm and createJsm are rejected by the mutation decoder in read-only
       tenant,
     ),
   ).toThrow();
+});
+
+it('shows No confirmed Jira link returned when jsmLinks array is empty', async () => {
+  current = {
+    incidents: [incident],
+    policies: [],
+    next: null,
+    jsmLinks: [],
+  };
+  await choose();
+  await load();
+  fireEvent.click(screen.getByRole('button', { name: 'Open incident ' + id }));
+  expect(screen.getByText('No confirmed Jira link returned.')).toBeTruthy();
+});
+
+it('presents only linked:true entries in overview and strips state/issueId/issueKey', async () => {
+  current = {
+    incidents: [incident],
+    policies: [],
+    next: null,
+    jsmLinks: [{ incidentId: id, linked: true }],
+  };
+  await choose();
+  await load();
+  fireEvent.click(screen.getByRole('button', { name: 'Open incident ' + id }));
+  expect(screen.getByText('Linked in Jira')).toBeTruthy();
+  // Verify the overview contract strips any old-style fields.
+  expect(current).toHaveProperty('jsmLinks');
+  const links = (current as { jsmLinks: unknown[] }).jsmLinks;
+  expect(links[0]).not.toHaveProperty('state');
+  expect(links[0]).not.toHaveProperty('issueId');
+  expect(links[0]).not.toHaveProperty('issueKey');
 });

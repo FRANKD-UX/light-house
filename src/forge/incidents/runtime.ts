@@ -202,19 +202,23 @@ export function createIncidentHandlers() {
                 }));
               const links =
                 page.length && (await jsmReady(installationId))
-                  ? await forgeSql.rows<{
+                  ? (await forgeSql.rows<{
                       incidentId: string;
                       state: string;
-                      issueId: string | null;
-                      issueKey: string | null;
                     }>(
-                      `SELECT incident_id AS incidentId, state, issue_id AS issueId, issue_key AS issueKey FROM jsm_intents WHERE installation_id = ? AND tenant_id = ? AND incident_id IN (${page.map(() => '?').join(', ')})`,
+                      `SELECT incident_id AS incidentId, state FROM jsm_intents WHERE installation_id = ? AND tenant_id = ? AND incident_id IN (${page.map(() => '?').join(', ')})`,
                       [
                         installationId,
                         ctx.tenantId,
                         ...page.map((row) => row.id),
                       ],
                     )
+                  )
+                      .filter((row) => row.state === 'linked')
+                      .map((row) => ({
+                        incidentId: row.incidentId,
+                        linked: true as const,
+                      }))
                   : [];
               value = {
                 incidents: page.map((incident) =>
