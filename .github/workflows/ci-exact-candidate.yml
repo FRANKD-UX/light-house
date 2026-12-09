@@ -1,0 +1,37 @@
+name: Validate exact candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact candidate SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: db08c86d2daf5b1c1a3987d200c7261f33dcefaa
+          persist-credentials: false
+
+      - name: Verify exact candidate SHA
+        run: |
+          EXPECTED="db08c86d2daf5b1c1a3987d200c7261f33dcefaa"
+          ACTUAL="$(git rev-parse HEAD)"
+          echo "Expected: $EXPECTED"
+          echo "Actual:   $ACTUAL"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "FAIL: Checked-out SHA does not match candidate"
+            exit 1
+          fi
+          echo "OK: Exact candidate SHA verified"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      - run: npm ci --prefix e2e
+      - run: npm run validate
+      - run: npm run test:e2e:check
