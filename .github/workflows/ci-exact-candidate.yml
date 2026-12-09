@@ -1,6 +1,7 @@
 name: Validate exact candidate
 on:
-  workflow_dispatch:
+  push:
+    branches: [ci/sprint-5-exact-run]
 permissions:
   contents: read
 jobs:
