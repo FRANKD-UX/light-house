@@ -36,6 +36,11 @@
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
+  "overrides": {
+    "@forge/manifest": {
+      "glob": "14.0.6"
+    }
+  },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@testing-library/dom": "10.4.2",
