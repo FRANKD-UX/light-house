@@ -1,0 +1,43 @@
+name: Validate exact Light House release candidate
+
+on:
+  push:
+    branches: [qualification/ci-4dff66d]
+    paths: [.github/workflows/lh-release-validate-public.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: >-
+      github.repository == 'FRANKD-UX/light-house' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/qualification/ci-4dff66d'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EXPECTED_COMMIT: 4dff66d0de8a635e524e2167902b5890ba3e7ecc
+      EXPECTED_TREE: 4e5128c9c0fd8ec919db60762f0de86c2a045b84
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: 4dff66d0de8a635e524e2167902b5890ba3e7ecc
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Assert the tested commit and tree before installing anything
+        shell: bash
+        run: |
+          actual_commit=$(git rev-parse HEAD)
+          actual_tree=$(git rev-parse 'HEAD^{tree}')
+          test "$actual_commit" = "$EXPECTED_COMMIT"
+          test "$actual_tree" = "$EXPECTED_TREE"
+          printf 'Verified source commit: %s\nVerified source tree: %s\n' "$actual_commit" "$actual_tree"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm ci --prefix e2e
+      - run: npm run validate
+      - run: npm run test:e2e:check
