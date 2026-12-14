@@ -53,6 +53,73 @@ afterEach(() => {
   cleanup();
   vi.resetAllMocks();
 });
+
+describe('monitoring webhook setup (mock Forge Bridge)', () => {
+  const url =
+    'https://11111111-1111-4111-8111-111111111111.webtrigger.atlassian.app/public/example_a';
+
+  it('shows an administrator a copyable URL without sending a tenant or installation ID', async () => {
+    invoke
+      .mockResolvedValueOnce({
+        ok: true,
+        value: {
+          ready: false,
+          development: false,
+          canBootstrap: true,
+          tenants: [],
+        },
+      })
+      .mockResolvedValueOnce({ ok: true, value: { url } });
+    render(<App />);
+    expect(
+      screen.queryByRole('button', { name: 'Get monitoring webhook URL' }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Load tenants and schema status' }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Get monitoring webhook URL' }),
+    );
+    const input = await screen.findByRole<HTMLInputElement>('textbox', {
+      name: 'Monitoring webhook URL',
+    });
+    expect(input.value).toBe(url);
+    expect(input.readOnly).toBe(true);
+    expect(invoke).toHaveBeenLastCalledWith('inventory', {
+      action: 'provisionMonitoringWebhook',
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Copy monitoring webhook URL' }),
+    );
+    await screen.findByText(
+      'Copy the selected monitoring webhook URL manually.',
+    );
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe(url.length);
+  });
+
+  it('does not show the control to a non-administrator', async () => {
+    invoke.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        ready: true,
+        development: false,
+        canBootstrap: false,
+        tenants: [],
+      },
+    });
+    render(<App />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Load tenants and schema status' }),
+    );
+    await screen.findByText(/No authorised ISP memberships/);
+    expect(
+      screen.queryByRole('button', { name: 'Get monitoring webhook URL' }),
+    ).toBeNull();
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('Light House diagnostics (mock Forge Bridge, not installed-runtime evidence)', () => {
   it('waits for a manual check, validates actual metadata and prevents overlapping requests', async () => {
     let resolve!: (value: unknown) => void;
@@ -66,15 +133,21 @@ describe('Light House diagnostics (mock Forge Bridge, not installed-runtime evid
       'Light House',
     );
     expect(invoke).not.toHaveBeenCalled();
-    expect(screen.getByRole('status').textContent).toBe(
-      'Health check not run.',
-    );
+    expect(
+      screen.getByRole('status', { name: 'Foundation health' }).textContent,
+    ).toBe('Health check not run.');
     runCheck();
     runCheck();
-    expect(screen.getByRole('status').textContent).toContain('Checking');
-    expect((screen.getByRole('button') as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    expect(
+      screen.getByRole('status', { name: 'Foundation health' }).textContent,
+    ).toContain('Checking');
+    expect(
+      (
+        screen.getByRole('button', {
+          name: 'Run health check',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
     expect(invoke).toHaveBeenCalledTimes(1);
     await act(async () => {
       resolve({
@@ -83,9 +156,9 @@ describe('Light House diagnostics (mock Forge Bridge, not installed-runtime evid
         application: { ...valid.application, accountId: 'must-not-display' },
       });
     });
-    expect(screen.getByRole('status').textContent).toContain(
-      'Health check passed',
-    );
+    expect(
+      screen.getByRole('status', { name: 'Foundation health' }).textContent,
+    ).toContain('Health check passed');
     expect(screen.getByText('Resolved')).toBeTruthy();
     expect(screen.getByText('available')).toBeTruthy();
     expect(screen.getByText('Valid')).toBeTruthy();
@@ -142,6 +215,18 @@ describe('Light House diagnostics (mock Forge Bridge, not installed-runtime evid
     runCheck();
     await screen.findByText(/Forge Bridge invocation rejected/);
     expect(document.body.textContent).not.toContain('private');
+  });
+  it('identifies a reported timeout without exposing the exception', async () => {
+    invoke.mockRejectedValueOnce(
+      new Error('request timed out: private payload'),
+    );
+    render(<App />);
+    runCheck();
+    await screen.findByText(/reported timeout/);
+    expect(document.body.textContent).toContain(
+      'Backend completion is unverified',
+    );
+    expect(document.body.textContent).not.toContain('private payload');
   });
   it.each(['resolve', 'reject'])(
     'ignores %s after unmount',
