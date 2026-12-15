@@ -317,7 +317,10 @@ it('dashboard refresh after recovery reloads same persisted incident with no mut
     }),
   );
   fireEvent.click(screen.getByRole('button', { name: 'Load incidents' }));
-  await screen.findByRole('button', { name: `Open incident ${incidentId}` });
+  const incidentButton = await screen.findByRole('button', {
+    name: /Monitoring alert ·/,
+  });
+  expect(incidentButton.id).toBe(`incident-select-${incidentId}`);
   expect(screen.getByText(/Incidents loaded/)).toBeTruthy();
   // Disabled notice still visible.
   expect(

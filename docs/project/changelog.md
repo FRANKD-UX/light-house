@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-15 — Atlassian-native frontend candidate
+
+- Added a shared ISP selector, page-scoped operations overview, dense incident queue, focused incident workspace, receipt and monitoring views, guided administration and a compact read-only Jira issue panel. Both Jira resources use host theme tokens.
+- Retained existing Forge resolver contracts and guarded actions; added a late-response and focus regression and preserved read-only test harness compatibility with the baseline. Local validation passed; fresh CI, managed packaging and production approval are outstanding.
+
 ## 2026-11-28 — Embedded Jira incident context
 
 - Added a separate read-only issue-context resource/resolver, exact asUser issue/project visibility and server-side linked tenant access.

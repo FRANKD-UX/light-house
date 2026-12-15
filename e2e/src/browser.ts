@@ -29,19 +29,33 @@ export async function findApp(page: Page, interactive = false): Promise<Frame> {
         const frames: Frame[] = [];
         for (const frame of page.frames()) {
           if (frame === page.mainFrame()) continue;
-          if (
+          const redesigned =
             (await frame
-              .getByRole('heading', { name: 'Light House', exact: true })
-              .count()) === 1 &&
-            (await frame
-              .getByRole('button', { name: 'Run health check', exact: true })
+              .getByRole('navigation', {
+                name: 'Light House views',
+                exact: true,
+              })
               .count()) === 1 &&
             (await frame
               .getByRole('heading', {
-                name: 'Synthetic network inventory',
+                name: 'Operations overview',
                 exact: true,
               })
-              .count()) === 1
+              .count()) === 1;
+          if (
+            redesigned ||
+            ((await frame
+              .getByRole('heading', { name: 'Light House', exact: true })
+              .count()) === 1 &&
+              (await frame
+                .getByRole('button', { name: 'Run health check', exact: true })
+                .count()) === 1 &&
+              (await frame
+                .getByRole('heading', {
+                  name: 'Synthetic network inventory',
+                  exact: true,
+                })
+                .count()) === 1)
           )
             frames.push(frame);
         }
@@ -61,15 +75,16 @@ export async function findApp(page: Page, interactive = false): Promise<Frame> {
   assertTarget(page.url());
   if (!chosen) throw new Error('FRAME_UNAVAILABLE');
   await expect(
-    chosen.getByRole('heading', { name: 'Light House', exact: true }),
+    chosen.getByRole('heading', {
+      name: /^(Light House|Operations overview)$/,
+    }),
   ).toBeVisible();
   return chosen;
 }
 
 export function inventorySection(frame: Frame): Locator {
   return frame.getByRole('region', {
-    name: 'Synthetic network inventory',
-    exact: true,
+    name: /^(Synthetic network inventory|Installation and network inventory)$/,
   });
 }
 
@@ -83,7 +98,9 @@ export async function freshClick(
 ): Promise<string> {
   assertReadButton(buttonName);
   const section = health
-    ? frame.getByRole('region', { name: 'Engineering foundation', exact: true })
+    ? frame.getByRole('region', {
+        name: /^(Engineering foundation|Diagnostics)$/,
+      })
     : inventorySection(frame);
   const status = health
     ? section.getByRole('status', { name: 'Foundation health', exact: true })
@@ -143,7 +160,7 @@ export async function captureRows(
     const cells = row.getByRole('cell');
     await expect(cells).toHaveCount(4);
     const rawFields: unknown = JSON.parse(
-      await cells.nth(0).locator('pre').innerText(),
+      (await cells.nth(0).locator('pre').textContent()) ?? '',
     );
     if (!rawFields || typeof rawFields !== 'object' || Array.isArray(rawFields))
       throw new Error('INVALID_FIELDS');
@@ -155,7 +172,11 @@ export async function captureRows(
       if (typeof value !== 'string') throw new Error('INVALID_FIELDS');
       fields[key] = safeText(value);
     }
-    const text = await cells.nth(0).innerText();
+    const identifier = cells.nth(0).locator('code');
+    const text =
+      (await identifier.count()) === 1
+        ? ((await identifier.textContent()) ?? '')
+        : await cells.nth(0).innerText();
     const id = text.trim().split(/\s/)[0] ?? '';
     const lifecycle = (await cells.nth(1).innerText()).trim();
     const versionText = (await cells.nth(2).innerText()).trim();
@@ -175,6 +196,18 @@ export async function readHealth(
   frame: Frame,
   record: Operation,
 ): Promise<void> {
+  const navigation = frame.getByRole('navigation', {
+    name: 'Light House views',
+    exact: true,
+  });
+  if (await navigation.count()) {
+    await navigation
+      .getByRole('button', { name: 'Administration', exact: true })
+      .click();
+    await frame
+      .getByText('Diagnostics and runtime health', { exact: true })
+      .click();
+  }
   const text = await freshClick(frame, 'Run health check', true);
   record.visibleResult = safeText(text);
   if (
@@ -183,8 +216,7 @@ export async function readHealth(
   )
     throw new Error('HEALTH_FAILED');
   const section = frame.getByRole('region', {
-    name: 'Engineering foundation',
-    exact: true,
+    name: /^(Engineering foundation|Diagnostics)$/,
   });
   for (const [label, value] of [
     ['Forge Bridge invocation', 'Resolved'],
@@ -236,8 +268,7 @@ export async function readInventory(
   const count = Number(/^Showing (\d+) records/.exec(countText)?.[1]);
   record.records = rows;
   record.displayedRowCount = Number.isSafeInteger(count) ? count : null;
-  record.recordsFresh =
-    text === 'Operation completed. Synthetic demonstration data only.';
+  record.recordsFresh = inventoryCompleted(text);
   if (!record.recordsFresh) throw new Error('INVENTORY_FAILED');
   if (!Number.isSafeInteger(count) || count !== rows.length || count > 20)
     throw new Error('ROW_COUNT_MISMATCH');
@@ -245,4 +276,11 @@ export async function readInventory(
     await expect(
       section.getByText('No records loaded.', { exact: true }),
     ).toBeVisible();
+}
+
+export function inventoryCompleted(text: string): boolean {
+  return (
+    text === 'Operation completed.' ||
+    text === 'Operation completed. Synthetic demonstration data only.'
+  );
 }

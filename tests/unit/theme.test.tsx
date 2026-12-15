@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 vi.mock('@forge/bridge', () => ({ invoke: vi.fn() }));
 import { SeverityBadge } from '../../static/app/src/Severity';
 import {
@@ -13,6 +13,7 @@ const css = readFileSync('static/app/src/styles.css', 'utf8');
 afterEach(() => {
   cleanup();
   document.head.innerHTML = '';
+  delete document.documentElement.dataset.colorMode;
 });
 describe('simulated host token compatibility (jsdom; not installed Jira visual acceptance)', () => {
   it.each([
@@ -20,11 +21,18 @@ describe('simulated host token compatibility (jsdom; not installed Jira visual a
     ['dark', '#b6c2cf', '#1d2125', '#22272b', '#38414a', '#9fadbc'],
   ])(
     'uses injected %s tokens across shell and action',
-    (_, text, surface, raised, neutral, subtle) => {
+    (mode, text, surface, raised, neutral, subtle) => {
+      document.documentElement.dataset.colorMode = mode;
       const style = document.createElement('style');
       style.textContent = `:root { --ds-text: ${text}; --ds-surface: ${surface}; --ds-surface-raised: ${raised}; --ds-background-neutral: ${neutral}; --ds-text-subtle: ${subtle}; --ds-text-disabled: ${subtle}; --ds-background-disabled: ${surface}; --ds-border: ${subtle}; --ds-border-focused: ${text}; }\n${css}`;
       document.head.append(style);
       render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: 'Administration' }));
+      const diagnostics = screen.getByText('Diagnostics and runtime health');
+      fireEvent.click(diagnostics);
+      const action = screen.getByRole<HTMLButtonElement>('button', {
+        name: 'Run health check',
+      });
       const expected = (color: string) => {
         const element = document.createElement('span');
         element.style.color = color;
@@ -38,9 +46,7 @@ describe('simulated host token compatibility (jsdom; not installed Jira visual a
         expected(surface),
       );
       expect(
-        getComputedStyle(
-          screen.getByRole('region', { name: 'Engineering foundation' }),
-        ).backgroundColor,
+        getComputedStyle(diagnostics.closest('aside')!).backgroundColor,
       ).toBe(expected(raised));
       expect(
         getComputedStyle(
@@ -52,19 +58,13 @@ describe('simulated host token compatibility (jsdom; not installed Jira visual a
           screen.getByRole('button', { name: 'Run health check' }),
         ).backgroundColor,
       ).toBe(expected(neutral));
-      expect(getComputedStyle(document.querySelector('.eyebrow')!).color).toBe(
-        expected(subtle),
-      );
       expect(
-        getComputedStyle(
-          screen.getByRole('region', { name: 'Engineering foundation' }),
-        ).borderTopColor,
+        getComputedStyle(document.querySelector('.page-heading .muted')!).color,
       ).toBe(expected(subtle));
-      (
-        screen.getByRole('button', {
-          name: 'Run health check',
-        }) as HTMLButtonElement
-      ).disabled = true;
+      expect(
+        getComputedStyle(diagnostics.closest('aside')!).borderTopColor,
+      ).toBe(expected(subtle));
+      action.disabled = true;
       expect(
         getComputedStyle(
           screen.getByRole('button', { name: 'Run health check' }),
@@ -87,7 +87,7 @@ describe('simulated host token compatibility (jsdom; not installed Jira visual a
       render(
         <>
           {descendingSeverities.map((code) => (
-            <SeverityBadge key={code} code={code} />
+            <SeverityBadge key={code} code={code} legend />
           ))}
         </>,
       );
@@ -104,17 +104,20 @@ describe('simulated host token compatibility (jsdom; not installed Jira visual a
       }
     },
   );
-  it('keeps host colours token-based with one explicit accessible severity foreground and enables both host resources', () => {
-    const badge = css.match(/\.severity-badge\s*\{([^}]*)\}/)![1]!;
-    expect(badge).toContain('color: #000000;');
-    expect(badge).toContain('border: 1px solid var(--ds-text');
-    const hostCss = css.replace(/\.severity-badge\s*\{[^}]*\}/, '');
-    const colours = [
-      ...hostCss.matchAll(/(?:color|background|border|outline):\s*([^;]+);/g),
-    ];
-    expect(colours.length).toBeGreaterThan(8);
-    for (const [, value] of colours) expect(value).toContain('var(--ds-');
-    expect(css).toContain('button:focus-visible');
+  it('keeps host surfaces and semantic lozenges token-based, shows keyboard focus and enables both resources', () => {
+    for (const token of [
+      '--ds-elevation-surface-current',
+      '--ds-surface-raised',
+      '--ds-text-subtle',
+      '--ds-background-danger',
+      '--ds-text-warning',
+      '--ds-background-success',
+      '--ds-border-focused',
+    ])
+      expect(css).toContain(`var(${token},`);
+    expect(css).toMatch(
+      /:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--focus\)/,
+    );
     for (const entry of [
       'static/app/src/main.tsx',
       'static/issue-context/src/main.tsx',

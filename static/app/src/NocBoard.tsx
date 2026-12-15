@@ -1,8 +1,4 @@
-import {
-  IncidentSeverity,
-  SeverityLegend,
-  displayedSeverity,
-} from './Severity';
+import { SeverityBadge, SeverityLegend, displayedSeverity } from './Severity';
 import {
   descendingSeverities,
   severities,
@@ -46,7 +42,7 @@ export function incidentSlaStatus(
     return 'time-unverified';
   return slaStatus(incident.sla.snapshot, now, operation?.resolvedAt ?? null);
 }
-const stageLabels = {
+export const stageLabels = {
   new: 'Awaiting acknowledgement',
   acknowledged: 'Acknowledged',
   triage: 'NOC triage',
@@ -55,6 +51,50 @@ const stageLabels = {
   resolved: 'Resolved',
   closed: 'Closed',
 };
+export const slaLabels: Record<DisplaySla, string> = {
+  'on-track': 'On track',
+  warning: 'Warning',
+  breached: 'Breached',
+  blocked: 'Manual triage',
+  'time-unverified': 'Time unverified',
+  'operational-unverified': 'Operational SLA unverified',
+};
+export function slaTone(status: DisplaySla) {
+  return status === 'breached'
+    ? 'danger'
+    : status === 'warning'
+      ? 'warning'
+      : status === 'on-track'
+        ? 'success'
+        : 'neutral';
+}
+export function incidentRows(
+  incidents: readonly PublicIncident[],
+  operations: readonly PublicOperationSummary[],
+  operationsReady: boolean,
+  now: string,
+) {
+  const summaries = new Map(
+    operationsReady ? operations.map((op) => [op.incidentId, op]) : [],
+  );
+  return incidents.map((incident) => {
+    const operation = summaries.get(incident.id);
+    return {
+      incident,
+      operation,
+      stage:
+        operation?.state ??
+        (operationsReady ? 'not-initialised' : 'unverified'),
+      sla:
+        !operationsReady && incident.sla.kind === 'selected'
+          ? ('operational-unverified' as const)
+          : incidentSlaStatus(incident, operation, now),
+    };
+  });
+}
+export function utcLabel(value: string): string {
+  return value.replace('T', ' ').replace('Z', ' UTC');
+}
 export function NocBoard({
   incidents,
   operations,
@@ -77,23 +117,7 @@ export function NocBoard({
     [query, setQuery] = useState(''),
     [severityFilter, setSeverityFilter] = useState('all'),
     [sort, setSort] = useState('id');
-  const summaries = new Map(
-    operationsReady ? operations.map((op) => [op.incidentId, op]) : [],
-  );
-  const rows = incidents.map((incident) => {
-    const operation = summaries.get(incident.id);
-    return {
-      incident,
-      operation,
-      stage:
-        operation?.state ??
-        (operationsReady ? 'not-initialised' : 'unverified'),
-      sla:
-        !operationsReady && incident.sla.kind === 'selected'
-          ? ('operational-unverified' as const)
-          : incidentSlaStatus(incident, operation, now),
-    };
-  });
+  const rows = incidentRows(incidents, operations, operationsReady, now);
   const visible = rows.filter(
     (row) =>
       (severityFilter === 'all' ||
@@ -131,36 +155,37 @@ export function NocBoard({
         NOC incident board
       </h3>
       <p>
-        Current loaded page only. Filters do not search other pages. SLA display
-        updates locally every 30 seconds; data changes require an explicit
-        reload.
+        Filters apply to this page. SLA status updates locally every 30 seconds.
       </p>
-      <dl aria-label="Current page totals">
-        <dt>Incidents on this loaded page</dt>
-        <dd>{incidents.length}</dd>
-        <dt>Distinct confirmed customers on this page</dt>
-        <dd>{confirmed.size}</dd>
-        <dt>
-          Potentially affected customers on this page (includes confirmed)
-        </dt>
-        <dd>{potential.size}</dd>
-        <dt>Unknown impact incidents on this page</dt>
-        <dd>
-          {incidents.filter((i) => i.impact.confidence === 'unknown').length}
-        </dd>
-        <dt>SLA on track / warning / breached on this page</dt>
-        <dd>
-          {count('on-track')} / {count('warning')} / {count('breached')}
-        </dd>
-        <dt>
-          SLA blocked / local time unverified / operational state unverified on
-          this page
-        </dt>
-        <dd>
-          {count('blocked')} / {count('time-unverified')} /{' '}
-          {count('operational-unverified')}
-        </dd>
-      </dl>
+      <details>
+        <summary>Current page totals and SLA verification</summary>
+        <dl aria-label="Current page totals">
+          <dt>Incidents on this loaded page</dt>
+          <dd>{incidents.length}</dd>
+          <dt>Distinct confirmed customers on this page</dt>
+          <dd>{confirmed.size}</dd>
+          <dt>
+            Potentially affected customers on this page (includes confirmed)
+          </dt>
+          <dd>{potential.size}</dd>
+          <dt>Unknown impact incidents on this page</dt>
+          <dd>
+            {incidents.filter((i) => i.impact.confidence === 'unknown').length}
+          </dd>
+          <dt>SLA on track / warning / breached on this page</dt>
+          <dd>
+            {count('on-track')} / {count('warning')} / {count('breached')}
+          </dd>
+          <dt>
+            SLA blocked / local time unverified / operational state unverified
+            on this page
+          </dt>
+          <dd>
+            {count('blocked')} / {count('time-unverified')} /{' '}
+            {count('operational-unverified')}
+          </dd>
+        </dl>
+      </details>
       {!operationsReady && (
         <p>
           Operational state is not verified for this page. Creation snapshots do
@@ -168,11 +193,23 @@ export function NocBoard({
         </p>
       )}
       <SeverityLegend />
-      <fieldset disabled={busy}>
+      <fieldset disabled={busy} className="filters">
         <legend>Filter this page</legend>
         <label>
-          Severity filter (original source for legacy incidents)
+          Search this page
+          <input
+            type="search"
+            aria-label="Search this page by incident or source problem ID"
+            placeholder="Incident or source event ID"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            maxLength={80}
+          />
+        </label>
+        <label>
+          Severity
           <select
+            aria-label="Severity filter (original source for legacy incidents)"
             value={severityFilter}
             onChange={(e) => setSeverityFilter(e.target.value)}
           >
@@ -186,15 +223,12 @@ export function NocBoard({
           </select>
         </label>
         <label>
-          Sort this page
-          <select value={sort} onChange={(e) => setSort(e.target.value)}>
-            <option value="id">Incident ID</option>
-            <option value="severity">Severity descending</option>
-          </select>
-        </label>
-        <label>
-          Operational stage filter
-          <select value={stage} onChange={(e) => setStage(e.target.value)}>
+          Stage
+          <select
+            aria-label="Operational stage filter"
+            value={stage}
+            onChange={(e) => setStage(e.target.value)}
+          >
             <option value="all">All returned stages</option>
             {Object.entries(stageLabels).map(([key, label]) => (
               <option key={key} value={key}>
@@ -206,8 +240,9 @@ export function NocBoard({
           </select>
         </label>
         <label>
-          SLA filter
+          SLA
           <select
+            aria-label="SLA filter"
             value={slaFilter}
             onChange={(e) => setSlaFilter(e.target.value)}
           >
@@ -223,18 +258,21 @@ export function NocBoard({
               ] as const
             ).map((status) => (
               <option key={status} value={status}>
-                {status}
+                {slaLabels[status]}
               </option>
             ))}
           </select>
         </label>
         <label>
-          Incident or source problem ID
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            maxLength={80}
-          />
+          Sort
+          <select
+            aria-label="Sort this page"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+          >
+            <option value="id">Incident ID</option>
+            <option value="severity">Severity descending</option>
+          </select>
         </label>
       </fieldset>
       <p role="status" aria-label="Board filtered count">
@@ -249,100 +287,136 @@ export function NocBoard({
           searched.
         </p>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table aria-label="Current page incident board">
-            <caption>Read-only incident overview as of {now} UTC</caption>
+        <div
+          className="table-wrap"
+          role="region"
+          aria-label="Scrollable incident queue"
+          tabIndex={0}
+        >
+          <table
+            className="incident-table"
+            aria-label="Current page incident board"
+          >
+            <caption>Current incident page · {utcLabel(now)}</caption>
             <thead>
               <tr>
                 <th scope="col">Incident</th>
-                <th scope="col">Current stage and ownership</th>
-                <th scope="col">Customer impact</th>
-                <th scope="col">Operational SLA</th>
+                <th scope="col">Severity</th>
+                <th scope="col">Stage</th>
+                <th scope="col">Ownership</th>
+                <th scope="col">Impact</th>
+                <th scope="col">SLA</th>
               </tr>
             </thead>
             <tbody>
               {visible.map(({ incident, operation, sla }) => (
                 <tr key={incident.id}>
-                  <td>
+                  <th scope="row">
                     <button
                       id={'incident-select-' + incident.id}
                       disabled={busy}
+                      className="text-button"
+                      aria-label={`Monitoring alert · ${incident.problemEventId}`}
                       aria-expanded={selectedId === incident.id}
                       aria-controls="incident-workspace"
                       onClick={() => onSelect(incident.id)}
                     >
-                      Open incident {incident.id}
+                      Monitoring alert
                     </button>
-                    <IncidentSeverity incident={incident} />
-                    <p>Source problem {incident.problemEventId}</p>
-                    <p>Creation snapshot: {incident.state}</p>
+                    <small>{incident.problemEventId}</small>
+                  </th>
+                  <td>
+                    <SeverityBadge
+                      code={
+                        displayedSeverity(incident).effective ??
+                        displayedSeverity(incident).source
+                      }
+                    />
+                    {displayedSeverity(incident).provenance !== 'recorded' && (
+                      <small>Effective severity not recorded</small>
+                    )}
+                  </td>
+                  <td>
+                    {operation ? (
+                      <strong className="lozenge info">
+                        {stageLabels[operation.state]}
+                      </strong>
+                    ) : (
+                      <span>
+                        {operationsReady
+                          ? 'Not initialised'
+                          : 'Operational state not verified'}
+                      </span>
+                    )}
                   </td>
                   <td>
                     {operation ? (
                       <>
-                        <strong>{stageLabels[operation.state]}</strong>
-                        <p>Team {operation.ownerTeamId}</p>
-                        <p>
+                        <span title={operation.ownerTeamId}>
+                          Team {operation.ownerTeamId.slice(0, 8)}…
+                        </span>
+                        <small>
                           Engineer{' '}
-                          {operation.ownerAssigneeId ??
-                            'Awaiting acknowledgement'}
-                        </p>
+                          {operation.ownerAssigneeId
+                            ? `${operation.ownerAssigneeId.slice(0, 8)}…`
+                            : 'Awaiting acknowledgement'}
+                        </small>
                         {operation.pendingHandoff && (
-                          <p>Handoff pending; ownership retained.</p>
+                          <small>Handoff pending; ownership retained.</small>
                         )}
                         {operation.pendingReturn && (
-                          <p>Return pending; department retains ownership.</p>
+                          <small>
+                            Return pending; department retains ownership.
+                          </small>
                         )}
                         {operation.pendingMaterialisation && (
-                          <p>
+                          <small>
                             Saved command projections require reconciliation.
-                          </p>
+                          </small>
                         )}
                       </>
                     ) : (
-                      <p>
-                        {operationsReady
-                          ? 'Not initialised'
-                          : 'Operational state not verified'}
-                      </p>
+                      <span>Not returned</span>
                     )}
                   </td>
                   <td>
-                    <p>
-                      {incident.impact.confidence}: {incident.impact.reason}
-                    </p>
-                    <p>
-                      Confirmed customers:{' '}
-                      {incident.impact.affectedCustomerIds.length}; potentially
-                      affected:{' '}
-                      {incident.impact.potentiallyAffectedCustomerIds.length}.
-                    </p>
-                    <p>
-                      Affected services:{' '}
-                      {incident.impact.affectedServiceIds.length}; potentially
-                      affected:{' '}
-                      {incident.impact.potentiallyAffectedServiceIds.length}.
-                    </p>
+                    {incident.impact.confidence === 'unknown' && (
+                      <small>Impact unknown</small>
+                    )}
+                    <span>
+                      {incident.impact.affectedServiceIds.length} affected
+                      services
+                    </span>
+                    <small>
+                      {incident.impact.affectedCustomerIds.length} confirmed
+                      customers
+                    </small>
                   </td>
                   <td>
                     {incident.sla.kind === 'selected' ? (
                       <>
-                        <strong>SLA {sla}</strong>
-                        <p>Deadline UTC {incident.sla.snapshot.deadlineAt}</p>
+                        <strong className={`lozenge ${slaTone(sla)}`}>
+                          {slaLabels[sla]}
+                        </strong>
+                        <small>
+                          <time dateTime={incident.sla.snapshot.deadlineAt}>
+                            {utcLabel(incident.sla.snapshot.deadlineAt)}
+                          </time>
+                        </small>
                         {operation?.resolvedAt ? (
-                          <p>
+                          <small>
                             Clock evaluated at confirmed resolution{' '}
                             {operation.resolvedAt}.
-                          </p>
-                        ) : (
-                          <p>Resolution is not confirmed in this overview.</p>
-                        )}
+                          </small>
+                        ) : null}
                       </>
                     ) : (
-                      <p>
-                        Manual triage: {incident.sla.reason}. Original outage
-                        time retained.
-                      </p>
+                      <>
+                        <strong className="lozenge neutral">
+                          Manual triage
+                        </strong>
+                        <small>Manual triage: {incident.sla.reason}</small>
+                      </>
                     )}
                   </td>
                 </tr>

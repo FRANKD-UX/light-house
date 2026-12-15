@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="en" data-preview-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Light House — frontend design review</title>
+    <link rel="stylesheet" href="preview.css" />
+  </head>
+  <body>
+    <aside class="preview" aria-label="Prototype controls">
+      <span
+        ><strong>Design review</strong> · Synthetic examples · No Jira
+        connection</span
+      >
+      <label
+        >Preview theme
+        <select id="theme" aria-label="Preview theme">
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select></label
+      >
+    </aside>
+    <main>
+      <header class="product">
+        <div class="product-name">
+          <span class="mark" aria-hidden="true">⌁</span
+          ><strong>Light House</strong>
+        </div>
+        <label class="scope"
+          >ISP
+          <select aria-label="ISP">
+            <option>Beacon Transit</option>
+          </select></label
+        >
+      </header>
+      <nav aria-label="Light House views">
+        <a href="#overview">Overview</a><a href="#queue">Incident queue</a
+        ><a href="#monitoring">Monitoring</a><a href="#admin">Administration</a
+        ><a href="#context">Issue panel</a>
+      </nav>
+
+      <section id="overview" class="screen" aria-labelledby="overview-heading">
+        <div class="page-heading">
+          <div>
+            <h1 id="overview-heading">Operations overview</h1>
+            <p class="muted">Beacon Transit · Current loaded incident page</p>
+          </div>
+          <a class="button primary" href="#queue">Open incident queue</a>
+        </div>
+        <div class="metrics">
+          <article class="panel metric">
+            <h2>Incidents on page</h2>
+            <strong>3</strong>
+            <p>1 in progress · 1 in triage · 1 not initialised</p>
+          </article>
+          <article class="panel metric">
+            <h2>SLA warning or breach</h2>
+            <strong>2</strong>
+            <p>
+              <span class="pill warning">1 warning</span>
+              <span class="pill danger">1 breached</span>
+            </p>
+          </article>
+          <article class="panel metric">
+            <h2>Confirmed customers</h2>
+            <strong>2</strong>
+            <p>Distinct across these incidents · 3 potentially affected</p>
+          </article>
+        </div>
+        <div class="columns">
+          <section class="panel" aria-labelledby="severity-heading">
+            <h2 id="severity-heading">Incident severity</h2>
+            <p class="muted">
+              Effective severity, or source severity for legacy incidents.
+            </p>
+            <ul class="bars">
+              <li>
+                <span>Disaster</span
+                ><span class="track"><span class="bar danger-bar"></span></span
+                ><strong>1</strong>
+              </li>
+              <li>
+                <span>High</span
+                ><span class="track"><span class="bar warning-bar"></span></span
+                ><strong>1</strong>
+              </li>
+              <li>
+                <span>Average</span
+                ><span class="track"><span class="bar neutral-bar"></span></span
+                ><strong>1</strong>
+              </li>
+            </ul>
+          </section>
+          <section class="panel" aria-labelledby="intake-heading">
+            <h2 id="intake-heading">Monitoring intake</h2>
+            <p class="muted">Current monitoring pages · 1 active source</p>
+            <dl class="split-list">
+              <div>
+                <dt>Ready receipts</dt>
+                <dd>3</dd>
+              </div>
+              <div>
+                <dt>Quarantined receipts</dt>
+                <dd>1</dd>
+              </div>
+            </dl>
+            <a href="#monitoring">View monitoring</a>
+          </section>
+        </div>
+        <section class="panel" aria-labelledby="attention-heading">
+          <h2 id="attention-heading">Needs attention on this page</h2>
+          <div class="attention">
+            <a href="#incident">Monitoring alert · uplink-1042</a
+            ><span class="pill danger">SLA breached</span>
+          </div>
+          <div class="attention">
+            <span>Monitoring alert · uplink-1047</span
+            ><span class="pill warning">SLA warning</span>
+          </div>
+        </section>
+      </section>
+
+      <section id="queue" class="screen" aria-labelledby="queue-heading" hidden>
+        <div class="page-heading">
+          <div>
+            <h1 id="queue-heading">Incident queue</h1>
+            <p class="muted">
+              Beacon Transit · Filters and sorting apply to this loaded page.
+            </p>
+          </div>
+        </div>
+        <form class="filters" aria-label="Incident queue filters">
+          <label
+            >Search this page
+            <input
+              id="query"
+              type="search"
+              placeholder="Incident or source event ID"
+          /></label>
+          <label
+            >Severity
+            <select id="severity" aria-label="Severity">
+              <option value="">All severities</option>
+              <option>Disaster</option>
+              <option>High</option>
+              <option>Average</option>
+            </select></label
+          >
+          <label
+            >Stage
+            <select id="stage" aria-label="Stage">
+              <option value="">All stages</option>
+              <option>In progress</option>
+              <option>NOC triage</option>
+              <option>Not initialised</option>
+            </select></label
+          >
+          <label
+            >SLA
+            <select id="sla" aria-label="SLA">
+              <option value="">All states</option>
+              <option>Breached</option>
+              <option>Warning</option>
+              <option>On track</option>
+            </select></label
+          >
+          <label
+            >Sort
+            <select id="sort" aria-label="Sort">
+              <option value="id">Incident ID</option>
+              <option value="severity">Severity descending</option>
+            </select></label
+          >
+        </form>
+        <div
+          class="table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Scrollable incident queue"
+        >
+          <table>
+            <caption>
+              Current incident page
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Incident</th>
+                <th scope="col">Severity</th>
+                <th scope="col">Stage</th>
+                <th scope="col">Ownership</th>
+                <th scope="col">Impact</th>
+                <th scope="col">SLA</th>
+              </tr>
+            </thead>
+            <tbody id="rows">
+              <tr
+                data-id="aa01"
+                data-severity="High"
+                data-rank="4"
+                data-stage="NOC triage"
+                data-sla="Warning"
+              >
+                <th scope="row">Monitoring alert<small>uplink-1047</small></th>
+                <td><span class="pill warning">High</span></td>
+                <td>NOC triage</td>
+                <td>Team b218…<small>Awaiting acknowledgement</small></td>
+                <td>1 service<small>1 confirmed customer</small></td>
+                <td>
+                  <span class="pill warning">Warning</span
+                  ><small>13:40 UTC</small>
+                </td>
+              </tr>
+              <tr
+                data-id="bb02"
+                data-severity="Disaster"
+                data-rank="5"
+                data-stage="In progress"
+                data-sla="Breached"
+              >
+                <th scope="row">
+                  <a href="#incident">Monitoring alert</a
+                  ><small>uplink-1042</small>
+                </th>
+                <td><span class="pill danger">Disaster</span></td>
+                <td>In progress</td>
+                <td>Team 764e…<small>Engineer f2a0…</small></td>
+                <td>2 services<small>2 confirmed customers</small></td>
+                <td>
+                  <span class="pill danger">Breached</span
+                  ><small>12:40 UTC</small>
+                </td>
+              </tr>
+              <tr
+                data-id="cc03"
+                data-severity="Average"
+                data-rank="3"
+                data-stage="Not initialised"
+                data-sla="On track"
+              >
+                <th scope="row">Monitoring alert<small>uplink-1051</small></th>
+                <td><span class="pill neutral">Average</span></td>
+                <td>Not initialised</td>
+                <td>Not assigned</td>
+                <td>Impact unknown</td>
+                <td>
+                  <span class="pill success">On track</span
+                  ><small>16:00 UTC</small>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p id="results" class="muted" role="status">
+          3 matching incidents on this page.
+        </p>
+      </section>
+
+      <section
+        id="incident"
+        class="screen"
+        aria-labelledby="incident-heading"
+        hidden
+      >
+        <p class="crumb"><a href="#queue">Incident queue</a> / Incident</p>
+        <div class="page-heading">
+          <div>
+            <h1 id="incident-heading">Monitoring alert · uplink-1042</h1>
+            <p class="muted">Beacon Transit · Source occurrence 10:40 UTC</p>
+          </div>
+          <span class="pill info">In progress</span>
+        </div>
+        <div class="layout">
+          <div class="stack">
+            <section class="panel">
+              <h2>Impact</h2>
+              <div class="impact">
+                <div><strong>2</strong><span>Confirmed customers</span></div>
+                <div><strong>2</strong><span>Affected services</span></div>
+                <div><strong>0</strong><span>Protected services</span></div>
+              </div>
+              <p class="muted">
+                Complete assessment · 2 potentially affected customers,
+                including confirmed.
+              </p>
+              <details>
+                <summary>View affected service references</summary>
+                <p><code>Service 17d4…</code> · <code>Service 023b…</code></p>
+              </details>
+            </section>
+            <section class="panel">
+              <h2>Evidence and recovery</h2>
+              <ol class="evidence">
+                <li>
+                  <time>10:40 UTC</time
+                  ><strong>Monitoring problem occurred</strong>
+                  <p>Original timestamp used for the pinned SLA.</p>
+                </li>
+              </ol>
+              <p class="muted">
+                No recovery evidence in this record. Recovery evidence does not
+                close an incident.
+              </p>
+            </section>
+            <section class="panel">
+              <h2>Operational actions</h2>
+              <p>
+                Available actions depend on current stage, role, team and the
+                server’s command checks.
+              </p>
+              <details>
+                <summary>
+                  Load and review operational controls (preview)
+                </summary>
+                <p>
+                  When available: request handoff, request restoration
+                  validation, or reassign engineer. Existing revision and
+                  checklist checks still apply.
+                </p>
+              </details>
+            </section>
+          </div>
+          <aside class="stack" aria-label="Incident details">
+            <section class="panel">
+              <h2>SLA</h2>
+              <p>
+                <span class="pill danger">Breached</span>
+                <span class="muted">Policy v1</span>
+              </p>
+              <dl class="split-list">
+                <div>
+                  <dt>Warning</dt>
+                  <dd>11:40 UTC</dd>
+                </div>
+                <div>
+                  <dt>Deadline</dt>
+                  <dd>12:40 UTC</dd>
+                </div>
+              </dl>
+            </section>
+            <section class="panel">
+              <h2>Details</h2>
+              <dl class="split-list">
+                <div>
+                  <dt>Effective severity</dt>
+                  <dd><span class="pill danger">Disaster</span></dd>
+                </div>
+                <div>
+                  <dt>Source severity</dt>
+                  <dd>Disaster</dd>
+                </div>
+                <div>
+                  <dt>Team</dt>
+                  <dd>764e…</dd>
+                </div>
+                <div>
+                  <dt>Engineer</dt>
+                  <dd>f2a0…</dd>
+                </div>
+                <div>
+                  <dt>Jira work item</dt>
+                  <dd>No confirmed link</dd>
+                </div>
+              </dl>
+              <details>
+                <summary>Technical identifiers</summary>
+                <p>
+                  Show the complete incident, source, team and engineer
+                  references here, where returned.
+                </p>
+              </details>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <section
+        id="monitoring"
+        class="screen"
+        aria-labelledby="monitoring-heading"
+        hidden
+      >
+        <div class="page-heading">
+          <div>
+            <h1 id="monitoring-heading">Monitoring</h1>
+            <p class="muted">
+              Beacon Transit · Latest authenticated outcomes and current receipt
+              page
+            </p>
+          </div>
+          <a class="button" href="#admin">Source setup</a>
+        </div>
+        <section class="panel">
+          <h2>Receipt queue</h2>
+          <div
+            class="table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Scrollable monitoring receipts"
+          >
+            <table>
+              <caption>
+                Current receipt page
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Source event</th>
+                  <th scope="col">Resource</th>
+                  <th scope="col">Received</th>
+                  <th scope="col">State</th>
+                  <th scope="col">Duplicates</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">uplink-1042</th>
+                  <td>POP-A / primary</td>
+                  <td>10:40 UTC</td>
+                  <td><span class="pill success">Ready</span></td>
+                  <td>3</td>
+                </tr>
+                <tr>
+                  <th scope="row">uplink-1054</th>
+                  <td>Unmapped resource</td>
+                  <td>11:42 UTC</td>
+                  <td><span class="pill warning">Quarantined</span></td>
+                  <td>0</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section class="panel">
+          <h2>Authenticated outcomes</h2>
+          <p>
+            Latest 20 results from authenticated intake, separate from durable
+            receipt state. Rejected unauthenticated attempts are not
+            tenant-attributed.
+          </p>
+        </section>
+      </section>
+
+      <section id="admin" class="screen" aria-labelledby="admin-heading" hidden>
+        <div class="page-heading">
+          <div>
+            <h1 id="admin-heading">Administration</h1>
+            <p class="muted">
+              Installation setup and Beacon Transit configuration
+            </p>
+          </div>
+        </div>
+        <div class="layout">
+          <div class="stack">
+            <section class="panel">
+              <h2>Getting started</h2>
+              <ol class="setup">
+                <li>
+                  <div>
+                    <strong>Installation storage</strong>
+                    <p>Verify readiness before adding an ISP.</p>
+                  </div>
+                  <span class="pill success">Ready · v1</span>
+                </li>
+                <li>
+                  <div>
+                    <strong>Bootstrap an ISP</strong>
+                    <p>
+                      Creates the selected synthetic tenant and initial
+                      administrator grant.
+                    </p>
+                  </div>
+                  <span class="pill success">Beacon Transit</span>
+                </li>
+                <li>
+                  <div>
+                    <strong>Configure topology and monitoring</strong>
+                    <p>
+                      Add inventory, check monitoring schema and bind the source
+                      to a same-ISP uplink.
+                    </p>
+                  </div>
+                </li>
+                <li>
+                  <div>
+                    <strong>Set the operational SLA</strong>
+                    <p>
+                      Verify incident schema and publish a policy for the
+                      selected SLA tier.
+                    </p>
+                  </div>
+                </li>
+              </ol>
+            </section>
+            <section class="panel">
+              <h2>Monitoring webhook</h2>
+              <p>
+                Retrieve the endpoint for this installation. Store the URL, key
+                ID and secret privately.
+              </p>
+              <details>
+                <summary>Preview webhook setup</summary>
+                <p>
+                  Jira administrators can retrieve and copy the URL after
+                  loading installation status. No URL or secret is present in
+                  this prototype.
+                </p>
+              </details>
+            </section>
+          </div>
+          <aside class="stack" aria-label="Administration sections">
+            <section class="panel">
+              <h2>Configuration</h2>
+              <details>
+                <summary>Network inventory</summary>
+                <p>
+                  Sites, carriers, uplinks, customers, services and
+                  dependencies.
+                </p>
+              </details>
+              <details>
+                <summary>ISP and access grants</summary>
+                <p>
+                  Tenant configuration, accounts, teams, assignees and explicit
+                  grants.
+                </p>
+              </details>
+              <details>
+                <summary>Sources and mappings</summary>
+                <p>
+                  Source lifecycle, rotation, mapping and bounded maintenance.
+                </p>
+              </details>
+              <details>
+                <summary>SLA and NOC settings</summary>
+                <p>
+                  Published policy versions and versioned NOC configuration.
+                </p>
+              </details>
+              <details>
+                <summary>Diagnostics and recovery</summary>
+                <p>
+                  Health, readiness and supported role/environment-gated
+                  maintenance.
+                </p>
+              </details>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <section
+        id="context"
+        class="screen"
+        aria-labelledby="context-heading"
+        hidden
+      >
+        <div class="context panel">
+          <p class="muted">Jira work item · Embedded panel preview</p>
+          <div class="page-heading">
+            <div>
+              <h1 id="context-heading">Linked incident</h1>
+              <p>Monitoring alert · uplink-1042</p>
+            </div>
+            <span class="pill info">In progress</span>
+          </div>
+          <dl class="split-list">
+            <div>
+              <dt>Severity</dt>
+              <dd><span class="pill danger">Disaster</span></dd>
+            </div>
+            <div>
+              <dt>Customer impact</dt>
+              <dd>2 confirmed</dd>
+            </div>
+            <div>
+              <dt>SLA</dt>
+              <dd><span class="pill danger">Breached</span> · 12:40 UTC</dd>
+            </div>
+          </dl>
+          <details>
+            <summary>Ownership and technical details</summary>
+            <p>Accountable team 764e… · Engineer f2a0…</p>
+          </details>
+          <p class="muted">
+            Read-only. Use the Light House workspace for operational actions.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const screens = [...document.querySelectorAll('.screen')];
+      const navigation = [...document.querySelectorAll('nav a')];
+      function showScreen(moveFocus = false) {
+        const id = location.hash.slice(1);
+        const active = screens.find((screen) => screen.id === id) ?? screens[0];
+        for (const screen of screens) screen.hidden = screen !== active;
+        for (const link of navigation) {
+          if (
+            link.hash === `#${active.id === 'incident' ? 'queue' : active.id}`
+          )
+            link.setAttribute('aria-current', 'page');
+          else link.removeAttribute('aria-current');
+        }
+        if (moveFocus) {
+          const heading = active.querySelector('h1');
+          heading.tabIndex = -1;
+          heading.focus();
+        }
+      }
+      window.addEventListener('hashchange', () => showScreen(true));
+      showScreen();
+      const theme = document.querySelector('#theme');
+      theme.addEventListener(
+        'change',
+        () => (document.documentElement.dataset.previewTheme = theme.value),
+      );
+      const filters = document.querySelector('.filters');
+      const body = document.querySelector('#rows');
+      const rows = [...body.rows];
+      function filterRows() {
+        const query = document
+          .querySelector('#query')
+          .value.trim()
+          .toLowerCase();
+        const bySeverity = document.querySelector('#sort').value === 'severity';
+        const statuses = ['severity', 'stage', 'sla'];
+        const ordered = [...rows].sort(
+          (a, b) =>
+            (bySeverity
+              ? Number(b.dataset.rank) - Number(a.dataset.rank)
+              : 0) || a.dataset.id.localeCompare(b.dataset.id),
+        );
+        for (const row of ordered) {
+          row.hidden =
+            !`${row.dataset.id} ${row.querySelector('small').textContent}`
+              .toLowerCase()
+              .includes(query) ||
+            statuses.some((status) => {
+              const selected = document.getElementById(status).value;
+              return selected && selected !== row.dataset[status];
+            });
+          body.append(row);
+        }
+        const count = rows.filter((row) => !row.hidden).length;
+        document.querySelector('#results').textContent = count
+          ? `${count} matching ${count === 1 ? 'incident' : 'incidents'} on this page.`
+          : 'No matches on this page. Clear a filter or change the search.';
+      }
+      filters.addEventListener('submit', (event) => event.preventDefault());
+      filters.addEventListener('input', filterRows);
+    </script>
+  </body>
+</html>

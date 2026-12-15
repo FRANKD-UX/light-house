@@ -2,6 +2,7 @@
 // Synthetic Bridge/UI contract tests, never hosted acceptance evidence.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -9,6 +10,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { Incidents } from '../../static/app/src/Incidents';
+import { App } from '../../static/app/src/App';
 import {
   incidentMutation,
   incidentOverview,
@@ -22,6 +24,7 @@ const tenant = '11111111-1111-4111-8111-111111111111',
   id = '22222222-2222-4222-8222-222222222222',
   other = '33333333-3333-4333-8333-333333333333';
 const correlation = '44444444-4444-4444-8444-444444444444';
+const incidentLink = 'Monitoring alert · 100';
 const snapshot = {
   policyId: other,
   policyVersion: 1,
@@ -113,6 +116,70 @@ beforeEach(() => {
   });
 });
 afterEach(cleanup);
+
+it('shares only the selected ISP page between overview and queue and ignores a late response for a previous ISP', async () => {
+  let completeOldRequest!: (value: unknown) => void;
+  call.mockResolvedValueOnce(
+    envelope({
+      ready: true,
+      development: false,
+      canBootstrap: false,
+      tenants: [
+        { tenantId: tenant, name: 'First ISP', role: 'admin', version: 1 },
+        { tenantId: other, name: 'Second ISP', role: 'viewer', version: 1 },
+      ],
+    }),
+  );
+  call.mockReturnValueOnce(
+    new Promise((resolve) => {
+      completeOldRequest = resolve;
+    }),
+  );
+  call.mockResolvedValueOnce(
+    envelope({
+      incidents: [{ ...incident, tenantId: other, problemEventId: '200' }],
+      next: null,
+      policies: [],
+    }),
+  );
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: 'Load ISPs' }));
+  await screen.findByRole('option', { name: 'First ISP (admin)' });
+  const selection = screen.getByRole('combobox', { name: 'ISP' });
+  fireEvent.change(selection, { target: { value: tenant } });
+  fireEvent.click(screen.getByRole('button', { name: 'Load incidents' }));
+  expect(screen.getByText('Loading incidents…')).toBeTruthy();
+  fireEvent.change(selection, { target: { value: other } });
+  fireEvent.click(screen.getByRole('button', { name: 'Load incidents' }));
+  await screen.findByRole('heading', { name: 'Incident severity' });
+  await act(async () =>
+    completeOldRequest(
+      envelope({ incidents: [incident], next: null, policies: [] }),
+    ),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Incident queue' }));
+  expect(screen.getByRole('heading', { name: 'Incident queue' })).toBe(
+    document.activeElement,
+  );
+  expect(screen.queryByRole('button', { name: incidentLink })).toBeNull();
+  const alert = screen.getByRole('button', { name: 'Monitoring alert · 200' });
+  fireEvent.click(alert);
+  expect(screen.getByRole('heading', { name: 'Monitoring alert' })).toBe(
+    document.activeElement,
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Queue incident schema setup' }),
+  ).toBeNull();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Back to incident queue' }),
+  );
+  expect(document.activeElement).toBe(alert);
+  expect(call.mock.calls.map(([, payload]) => payload)).toEqual([
+    { action: 'overview', tenantId: '' },
+    { action: 'overview', tenantId: tenant, after: '' },
+    { action: 'overview', tenantId: other, after: '' },
+  ]);
+});
 async function choose() {
   render(<Incidents />);
   fireEvent.click(
@@ -127,12 +194,12 @@ async function choose() {
 }
 async function load() {
   fireEvent.click(screen.getByRole('button', { name: 'Load incidents' }));
-  await screen.findByRole('button', { name: 'Open incident ' + id });
+  await screen.findByRole('button', { name: incidentLink });
 }
 it('loads a tenant-isolated workspace and shows read-only JSM disabled notice', async () => {
   await choose();
   await load();
-  fireEvent.click(screen.getByRole('button', { name: 'Open incident ' + id }));
+  fireEvent.click(screen.getByRole('button', { name: incidentLink }));
   expect(screen.getByText(snapshot.deadlineAt)).toBeTruthy();
   expect(
     screen.getByText(/1 confirmed customers, 1 affected services/),
@@ -159,7 +226,7 @@ it('hides mutations from a viewer while preserving read-only visibility', async 
   expect(
     screen.queryByRole('button', { name: 'Queue incident schema setup' }),
   ).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Open incident ' + id }));
+  fireEvent.click(screen.getByRole('button', { name: incidentLink }));
   // No createJsm for viewer, no admin fieldset at all
   expect(
     screen.queryByRole('button', { name: 'Create or reconcile JSM incident' }),
@@ -178,9 +245,7 @@ it('clears stale rows during loading and prevents overlap', async () => {
     }),
   );
   fireEvent.click(screen.getByRole('button', { name: 'Load incidents' }));
-  expect(
-    screen.queryByRole('button', { name: 'Open incident ' + id }),
-  ).toBeNull();
+  expect(screen.queryByRole('button', { name: incidentLink })).toBeNull();
   expect(
     (
       screen.getByRole('button', {
@@ -319,7 +384,7 @@ it('shows manual triage without JSM creation and read-only JSM link projection',
   };
   await choose();
   await load();
-  fireEvent.click(screen.getByRole('button', { name: 'Open incident ' + id }));
+  fireEvent.click(screen.getByRole('button', { name: incidentLink }));
   expect(screen.getByText(/Manual triage required: POLICY_GAP/)).toBeTruthy();
   // No createJsm button in read-only mode
   expect(
@@ -430,7 +495,7 @@ it('shows Linked in Jira with confirmed link and no-Jira-link message without on
   };
   await choose();
   await load();
-  fireEvent.click(screen.getByRole('button', { name: 'Open incident ' + id }));
+  fireEvent.click(screen.getByRole('button', { name: incidentLink }));
   expect(screen.getByText('Linked in Jira')).toBeTruthy();
   // Contract decoder rejects non-linked:true entries, old-style entries, and
   // entries with issueId/issueKey leaking through. Also rejects overbroad
@@ -477,7 +542,7 @@ it('shows Linked in Jira with confirmed link and no-Jira-link message without on
 it('configureJsm and createJsm are rejected by the mutation decoder in read-only mode', async () => {
   await choose();
   await load();
-  fireEvent.click(screen.getByRole('button', { name: 'Open incident ' + id }));
+  fireEvent.click(screen.getByRole('button', { name: incidentLink }));
   // Both configureJsm and createJsm are rejected by the decoder.
   expect(() =>
     incidentMutation('configureJsm', { saved: true }, tenant),
@@ -500,7 +565,7 @@ it('shows No confirmed Jira link returned when jsmLinks array is empty', async (
   };
   await choose();
   await load();
-  fireEvent.click(screen.getByRole('button', { name: 'Open incident ' + id }));
+  fireEvent.click(screen.getByRole('button', { name: incidentLink }));
   expect(screen.getByText('No confirmed Jira link returned.')).toBeTruthy();
 });
 
@@ -513,7 +578,7 @@ it('presents only linked:true entries in overview and strips state/issueId/issue
   };
   await choose();
   await load();
-  fireEvent.click(screen.getByRole('button', { name: 'Open incident ' + id }));
+  fireEvent.click(screen.getByRole('button', { name: incidentLink }));
   expect(screen.getByText('Linked in Jira')).toBeTruthy();
   // Verify the overview contract strips any old-style fields.
   expect(current).toHaveProperty('jsmLinks');

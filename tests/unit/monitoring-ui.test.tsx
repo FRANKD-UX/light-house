@@ -116,7 +116,7 @@ it('demonstrates source configuration, rotation, mapping, revocation, receipt re
   render(<Monitoring />);
   await choose();
   await load();
-  expect(screen.getByText(/duplicates 3/)).toBeTruthy();
+  expect(screen.getByRole('cell', { name: 'duplicates 3' })).toBeTruthy();
   expect(screen.getByText(/Check the v1 payload/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Source name'), {
     target: { value: 'Synthetic new' },
@@ -223,7 +223,7 @@ it('discards stale data and exposes only fixed backend/Bridge failures; prevents
   await load();
   expect(document.body.textContent).toContain('Reload before retrying.');
   expect(document.body.textContent).not.toContain('do-not-render');
-  expect(screen.queryByText(/duplicates 3/)).toBeNull();
+  expect(screen.queryByRole('cell', { name: 'duplicates 3' })).toBeNull();
   call.mockResolvedValueOnce({
     ok: false,
     code: 'NOT_READY',
@@ -259,18 +259,18 @@ it('discards stale data and exposes only fixed backend/Bridge failures; prevents
     ).disabled,
   ).toBe(true);
   finish(envelope(snapshot));
-  await waitFor(() => expect(screen.getByText(/duplicates 3/)).toBeTruthy());
+  await screen.findByRole('cell', { name: 'duplicates 3' });
   fireEvent.change(screen.getByLabelText('Monitoring tenant'), {
     target: { value: '' },
   });
-  expect(screen.queryByText(/duplicates 3/)).toBeNull();
+  expect(screen.queryByRole('cell', { name: 'duplicates 3' })).toBeNull();
 });
 it('retains the selected tenant after rejected load, clears stale overview and retries only on explicit action', async () => {
   // Mocked Bridge behaviour only: this does not diagnose a hosted browser failure.
   render(<Monitoring />);
   await choose();
   await load();
-  expect(screen.getByText(/duplicates 3/)).toBeTruthy();
+  expect(screen.getByRole('cell', { name: 'duplicates 3' })).toBeTruthy();
   let reject: (reason: unknown) => void = () => {};
   call.mockImplementationOnce(
     () =>
@@ -282,7 +282,7 @@ it('retains the selected tenant after rejected load, clears stale overview and r
   expect(
     screen.getByRole('status', { name: 'Monitoring status' }).textContent,
   ).toBe('Loading monitoring…');
-  expect(screen.queryByText(/duplicates 3/)).toBeNull();
+  expect(screen.queryByRole('cell', { name: 'duplicates 3' })).toBeNull();
   expect(
     screen.queryByRole('heading', { name: 'Configured monitoring sources' }),
   ).toBeNull();
@@ -310,7 +310,7 @@ it('retains the selected tenant after rejected load, clears stale overview and r
       }) as HTMLButtonElement
     ).disabled,
   ).toBe(false);
-  expect(screen.queryByText(/duplicates 3/)).toBeNull();
+  expect(screen.queryByRole('cell', { name: 'duplicates 3' })).toBeNull();
   const callsAfterFailure = call.mock.calls.length;
   vi.useFakeTimers();
   try {
@@ -322,7 +322,7 @@ it('retains the selected tenant after rejected load, clears stale overview and r
     vi.useRealTimers();
   }
   await load();
-  expect(screen.getByText(/duplicates 3/)).toBeTruthy();
+  expect(screen.getByRole('cell', { name: 'duplicates 3' })).toBeTruthy();
   expect(
     screen.getByRole('status', { name: 'Monitoring status' }).textContent,
   ).toContain('Monitoring loaded. Correlation ID:');
@@ -348,7 +348,7 @@ it('deliberately resets tenant selection on explicit successful tenant reload wi
   expect(
     (screen.getByLabelText('Monitoring tenant') as HTMLSelectElement).value,
   ).toBe('');
-  expect(screen.queryByText(/duplicates 3/)).toBeNull();
+  expect(screen.queryByRole('cell', { name: 'duplicates 3' })).toBeNull();
   expect(
     (
       screen.getByRole('button', {

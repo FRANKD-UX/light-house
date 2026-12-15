@@ -1,5 +1,11 @@
 # Engineering audit — 2026-11-24
 
+## Stakeholder-approved frontend candidate — 2026-12-15
+
+The redesigned application uses the previous qualified snapshot's resolver and manifest contracts. `npm run validate` passed **765 tests in 57 files**, ESLint, Prettier, strict types, both static bundles, backend build and local manifest wiring. Added an integrated late-response/ISP-isolation/navigation/focus regression using the existing mock Forge Bridge. `npm run test:e2e:check` passed **20 tests** and `npm run test:e2e:fixture` passed its local browser read-only checks; the harness recognises the previous and new layouts. Root full, production-only and E2E npm audits returned zero findings. The local esbuild backend is byte-identical to the prepared qualified baseline. Both compiled UI resources contain the unchanged third-party notice. Forge CLI 16.0.0 DEVELOPMENT lint found no issues. None of these local checks is new managed Forge package evidence.
+
+The global resource mounted in the authorised Jira DEVELOPMENT frame with a browser-only substitution of locally built static assets. Real inventory, incident and monitoring resolver reads, visible focus restoration, Jira's native Light and Dark preference and a narrower overview were observed. Captures and their limitations are in the [qualification handoff](../design/frontend-qualification.md). No managed package upload, deployment, distribution change, JSM enablement, new infrastructure or remote push took place.
+
 ## Repository baseline
 
 Working directory: the local `light-house` checkout. Initial repository had no tracked files, commits, remotes or existing package configuration; main was unborn and status was clean. Reserved read-only `.agents`, `.codex` and `.aws` surfaces were preserved and excluded from source control. No existing repository AGENTS.md applied.

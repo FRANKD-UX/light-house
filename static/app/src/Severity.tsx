@@ -11,12 +11,22 @@ export function displayedSeverity(
 ): SeverityProjection {
   return incident.severity ?? projectSeverity(incident);
 }
-export function SeverityBadge({ code }: { code: Severity | null }) {
+export function SeverityBadge({
+  code,
+  legend = false,
+}: {
+  code: Severity | null;
+  legend?: boolean;
+}) {
   if (code === null) return <span>Unavailable</span>;
   return (
     <span
-      className="severity-badge"
-      style={{ backgroundColor: severities[code].colour }}
+      className={`severity-badge ${code === '5' ? 'danger' : code === '4' ? 'warning' : code === '1' ? 'info' : 'neutral'}`}
+      style={
+        legend
+          ? { backgroundColor: severities[code].colour, color: '#000' }
+          : undefined
+      }
     >
       {severities[code].label}
     </span>
@@ -48,7 +58,7 @@ export function SeverityLegend() {
       <ul aria-label="Severity legend">
         {descendingSeverities.map((code) => (
           <li key={code}>
-            <SeverityBadge code={code} /> ({code})
+            <SeverityBadge code={code} legend /> ({code})
           </li>
         ))}
       </ul>

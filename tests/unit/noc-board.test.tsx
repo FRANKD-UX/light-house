@@ -101,7 +101,7 @@ it('shows mutable ownership separately from creation snapshots and distinct page
   };
   render(<NocBoard {...p} />);
   expect(screen.getByText('In progress', { selector: 'strong' })).toBeTruthy();
-  expect(screen.getAllByText('Creation snapshot: new')).toHaveLength(2);
+  expect(screen.queryByText('Creation snapshot: new')).toBeNull();
   expect(screen.getByText('Handoff pending; ownership retained.')).toBeTruthy();
   expect(screen.getByText(/Saved command projections/)).toBeTruthy();
   expect(
@@ -112,10 +112,10 @@ it('shows mutable ownership separately from creation snapshots and distinct page
     screen.getByText(/Potentially affected customers on this page/)
       .nextElementSibling?.textContent,
   ).toBe('2');
-  expect(screen.getByText('Not initialised', { selector: 'p' })).toBeTruthy();
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Open incident ' + id(1) }),
-  );
+  expect(
+    screen.getByText('Not initialised', { selector: 'span' }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Monitoring alert · 1' }));
   expect(p.onSelect).toHaveBeenCalledWith(id(1));
 });
 it('filters only the current page and distinguishes unmatched filters from empty results', () => {
@@ -133,9 +133,12 @@ it('filters only the current page and distinguishes unmatched filters from empty
   fireEvent.change(screen.getByLabelText('SLA filter'), {
     target: { value: 'warning' },
   });
-  fireEvent.change(screen.getByLabelText('Incident or source problem ID'), {
-    target: { value: 'missing' },
-  });
+  fireEvent.change(
+    screen.getByLabelText('Search this page by incident or source problem ID'),
+    {
+      target: { value: 'missing' },
+    },
+  );
   expect(screen.getByLabelText('Board filtered count').textContent).toContain(
     'Showing 0 of 1',
   );
@@ -147,9 +150,11 @@ it('does not infer current operations from absent readiness and disables control
   render(<NocBoard {...p} operationsReady={false} busy selectedId={id(1)} />);
   expect(screen.getByText(/Creation snapshots do not establish/)).toBeTruthy();
   expect(screen.queryByText('In progress', { selector: 'strong' })).toBeNull();
-  expect(screen.getByText('SLA operational-unverified')).toBeTruthy();
+  expect(
+    screen.getByText('Operational SLA unverified', { selector: 'strong' }),
+  ).toBeTruthy();
   const button = screen.getByRole('button', {
-    name: 'Open incident ' + id(1),
+    name: 'Monitoring alert · 1',
   }) as HTMLButtonElement;
   expect(button.disabled).toBe(true);
   expect(button.getAttribute('aria-expanded')).toBe('true');
@@ -275,7 +280,9 @@ it('filters and sorts canonical severity on the loaded page, with legacy source 
   p.incidents = [high, incident(1)];
   render(<NocBoard {...p} />);
   expect(screen.queryByText(/P1/)).toBeNull();
-  expect(screen.getAllByText('Not separately recorded')).toHaveLength(2);
+  expect(screen.getAllByText('Effective severity not recorded')).toHaveLength(
+    2,
+  );
   fireEvent.change(
     screen.getByLabelText(
       'Severity filter (original source for legacy incidents)',
@@ -283,10 +290,10 @@ it('filters and sorts canonical severity on the loaded page, with legacy source 
     { target: { value: '4' } },
   );
   expect(
-    screen.queryByRole('button', { name: 'Open incident ' + id(1) }),
+    screen.queryByRole('button', { name: 'Monitoring alert · 1' }),
   ).toBeNull();
   expect(
-    screen.getByRole('button', { name: 'Open incident ' + id(2) }),
+    screen.getByRole('button', { name: 'Monitoring alert · 2' }),
   ).toBeTruthy();
   fireEvent.change(
     screen.getByLabelText(
@@ -299,7 +306,7 @@ it('filters and sorts canonical severity on the loaded page, with legacy source 
   });
   expect(
     screen
-      .getAllByRole('button', { name: /Open incident/ })
-      .map((button) => button.textContent),
-  ).toEqual(['Open incident ' + id(1), 'Open incident ' + id(2)]);
+      .getAllByRole('button', { name: /Monitoring alert ·/ })
+      .map((button) => button.id),
+  ).toEqual(['incident-select-' + id(1), 'incident-select-' + id(2)]);
 });

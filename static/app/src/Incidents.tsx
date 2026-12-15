@@ -3,7 +3,7 @@ import {
   slaTargetLabel,
   severities,
 } from '../../../src/domain/incidents/classification';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@forge/bridge';
 import {
   object,
@@ -13,7 +13,17 @@ import {
   uuid,
   type Role,
 } from '../../../src/domain/inventory/model';
-import { NocBoard, incidentSlaStatus, useNocClock } from './NocBoard';
+import {
+  NocBoard,
+  incidentSlaStatus,
+  slaLabels,
+  slaTone,
+  stageLabels,
+  utcLabel,
+  useNocClock,
+} from './NocBoard';
+import { Overview } from './Overview';
+import type { TenantScope } from './inventory-contract';
 import { Operations } from './Operations';
 import { JsmSetup } from './JsmSetup';
 import type { Priority } from '../../../src/domain/incidents/model';
@@ -39,12 +49,26 @@ function decoded<T>(read: () => T): T {
     throw new Error('INVALID_RESPONSE', { cause: error });
   }
 }
-export function Incidents() {
+export function Incidents({
+  scope,
+  mode,
+  onWorkspaceChange,
+  onOpenQueue,
+  monitoring,
+}: {
+  scope?: TenantScope;
+  mode?: 'overview' | 'queue' | 'monitoring' | 'admin';
+  onWorkspaceChange?: (open: boolean) => void;
+  onOpenQueue?: () => void;
+  monitoring?: ReactNode;
+} = {}) {
   const [tenants, setTenants] = useState<
       { id: string; name: string; role: Role }[]
     >([]),
-    [tenant, setTenant] = useState(''),
-    [memberRole, setRole] = useState<Role>('viewer');
+    [localTenant, setTenant] = useState(''),
+    [localRole, setRole] = useState<Role>('viewer');
+  const tenant = scope?.id ?? localTenant;
+  const memberRole = scope?.role ?? localRole;
   const [overview, setOverview] = useState<IncidentOverview>(),
     [selectedId, setSelected] = useState(''),
     [busy, setBusy] = useState(false),
@@ -61,13 +85,22 @@ export function Incidents() {
     [targets, setTargets] = useState<Record<string, string>>({});
   const selected = overview?.incidents.find((i) => i.id === selectedId);
   const workspace = useRef<HTMLHeadingElement>(null);
+  const returnFocus = useRef('');
   const now = useNocClock();
-  const selectedOperation = overview?.operations.find(
-    (op) => op.incidentId === selectedId,
-  );
+  const selectedOperation = (
+    overview?.operationsReady ? overview.operations : []
+  )?.find((op) => op.incidentId === selectedId);
   useEffect(() => {
-    if (selectedId && selected) workspace.current?.focus();
-  }, [selectedId, selected]);
+    onWorkspaceChange?.(Boolean(selected));
+    if (selected && (!mode || mode === 'queue')) workspace.current?.focus();
+    if (!selected && returnFocus.current) {
+      (
+        document.getElementById(`incident-select-${returnFocus.current}`) ??
+        document.getElementById('noc-board-heading')
+      )?.focus();
+      returnFocus.current = '';
+    }
+  }, [selected, mode, onWorkspaceChange]);
   async function run(work: () => Promise<string | void>) {
     if (lock.current) return;
     lock.current = true;
@@ -109,6 +142,7 @@ export function Incidents() {
   async function load(after = '') {
     const r = await request('overview', { after });
     setOverview(decoded(() => incidentOverview(r.value, tenant)));
+    setSelected('');
     return `Incidents loaded. Correlation ID: ${r.correlationId}.`;
   }
   async function mutate(action: string, extra: Record<string, unknown> = {}) {
@@ -125,89 +159,130 @@ export function Incidents() {
   const jsmLink = overview?.jsmLinks.find(
     (link) => link.incidentId === selectedId,
   );
+  const showWorkspace = Boolean(selected && (!mode || mode === 'queue'));
+  const showAdministration = !mode || mode === 'admin';
+  const currentSla =
+    selected &&
+    (overview?.operationsReady
+      ? incidentSlaStatus(selected, selectedOperation, now)
+      : 'operational-unverified');
   return (
-    <section aria-labelledby="incidents-heading">
-      <h2 id="incidents-heading">Incident workspace</h2>
-      <p>
-        Enriched monitoring incidents and immutable operational SLA snapshots.
-        Monitoring recovery is evidence; restoration validation and guarded
-        closure remain separate.
-      </p>
-      <button
-        disabled={busy}
-        onClick={() =>
-          void run(async () => {
-            setTenant('');
-            setRole('viewer');
-            setTenants([]);
-            setSelected('');
-            setRecovery(undefined);
-            const response: unknown = await invoke('inventory', {
-              action: 'overview',
-            });
-            decoded(() => {
-              const value = object(inventoryResponse(response));
-              if (!Array.isArray(value.tenants))
-                throw new Error('INVALID_RESPONSE');
-              setTenants(
-                value.tenants.map((input: unknown) => {
-                  const t = object(input);
-                  return {
-                    id: uuid(t.tenantId),
-                    name: text(t.name),
-                    role: role(t.role),
-                  };
-                }),
-              );
-              setTenant('');
-              setRole('viewer');
-              setSelected('');
-            });
-            return 'Choose an authorised incident tenant.';
-          })
-        }
-      >
-        Load incident tenants
-      </button>
-      <label>
-        Incident tenant
-        <select
-          disabled={busy}
-          value={tenant}
-          onChange={(e) => {
-            setTenant(e.target.value);
-            setRole(
-              tenants.find((t) => t.id === e.target.value)?.role ?? 'viewer',
-            );
-            setOverview(undefined);
-            setSelected('');
-            setInbox('');
-            setRecovery(undefined);
-            setTier('');
-            setFrom('');
-            setUntil('');
-            setPolicyVersion('1');
-            setUnknownImpact('manual-review');
-            setSeverity({});
-            setTargets({});
-            setMessage('Load incidents for the selected tenant.');
-          }}
+    <section
+      hidden={
+        mode === 'monitoring' || (mode === 'admin' && memberRole !== 'admin')
+      }
+      className={
+        mode === 'admin'
+          ? 'panel incident-admin'
+          : mode === 'overview'
+            ? 'incident-overview'
+            : 'incident-queue'
+      }
+      aria-labelledby="incidents-heading"
+    >
+      <div hidden={Boolean(mode) && showWorkspace} className="incident-toolbar">
+        <h2 id="incidents-heading">
+          {mode === 'admin'
+            ? 'SLA policies and incident setup'
+            : mode === 'overview'
+              ? 'Incident snapshot'
+              : 'Incident workspace'}
+        </h2>
+        {!scope && (
+          <>
+            <button
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  setTenant('');
+                  setRole('viewer');
+                  setTenants([]);
+                  setSelected('');
+                  setRecovery(undefined);
+                  const response: unknown = await invoke('inventory', {
+                    action: 'overview',
+                  });
+                  decoded(() => {
+                    const value = object(inventoryResponse(response));
+                    if (!Array.isArray(value.tenants))
+                      throw new Error('INVALID_RESPONSE');
+                    setTenants(
+                      value.tenants.map((input: unknown) => {
+                        const t = object(input);
+                        return {
+                          id: uuid(t.tenantId),
+                          name: text(t.name),
+                          role: role(t.role),
+                        };
+                      }),
+                    );
+                    setTenant('');
+                    setRole('viewer');
+                    setSelected('');
+                  });
+                  return 'Choose an authorised incident tenant.';
+                })
+              }
+            >
+              Load incident tenants
+            </button>
+            <label>
+              Incident tenant
+              <select
+                disabled={busy}
+                value={tenant}
+                onChange={(e) => {
+                  setTenant(e.target.value);
+                  setRole(
+                    tenants.find((t) => t.id === e.target.value)?.role ??
+                      'viewer',
+                  );
+                  setOverview(undefined);
+                  setSelected('');
+                  setInbox('');
+                  setRecovery(undefined);
+                  setTier('');
+                  setFrom('');
+                  setUntil('');
+                  setPolicyVersion('1');
+                  setUnknownImpact('manual-review');
+                  setSeverity({});
+                  setTargets({});
+                  setMessage('Load incidents for the selected tenant.');
+                }}
+              >
+                <option value="">Select tenant</option>
+                {tenants.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.role})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
+        <button
+          disabled={busy || !tenant}
+          onClick={() => void run(() => load())}
         >
-          <option value="">Select tenant</option>
-          {tenants.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name} ({t.role})
-            </option>
-          ))}
-        </select>
-      </label>
-      <button disabled={busy || !tenant} onClick={() => void run(() => load())}>
-        Load incidents
-      </button>
-      <p role="status" aria-label="Incident status" aria-live="polite">
-        {message}
-      </p>
-      {tenant && memberRole === 'admin' && (
+          Load incidents
+        </button>
+        <p
+          role="status"
+          aria-label="Incident status"
+          aria-live="polite"
+          className="section-message"
+        >
+          {message}
+        </p>
+      </div>
+      {scope && !tenant && (
+        <p className="panel muted">
+          Select an authorised ISP to load incidents.
+        </p>
+      )}
+      {mode === 'overview' && !overview && monitoring}
+      {tenant && memberRole === 'admin' && showAdministration && (
         <fieldset disabled={busy}>
           <legend>Incident administration</legend>
           <p>
@@ -423,164 +498,335 @@ export function Incidents() {
               }
             />
           )}
-          <p>
-            Displayed incidents: {overview.incidents.length}. Operational
-            policies: {overview.policies.length}. Counts describe this page.
-          </p>
-          <details>
-            <summary>Published operational policies</summary>
-            {overview.policies.length === 0 ? (
-              <p>No operational policies returned.</p>
-            ) : (
-              <ul aria-label="Operational policies">
-                {overview.policies.map((policy) => (
-                  <li key={policy.id}>
-                    Policy {policy.id}; tier {policy.tierId}; version{' '}
-                    {policy.version}; effective {policy.effectiveFrom} until{' '}
-                    {policy.effectiveUntil ?? 'no end'}; unknown impact{' '}
-                    {slaTargetLabel(policy.unknownImpact)}.{' '}
-                    {priorities
-                      .map(
-                        (priority) =>
-                          `${slaTargetLabel(priority)}: deadline ${policy.targets[priority].durationSeconds}s / warning ${policy.targets[priority].warningSeconds}s`,
-                      )
-                      .join('; ')}
-                    . Severity map:{' '}
-                    {Object.entries(policy.severityMap)
-                      .map(
-                        ([severity, priority]) =>
-                          `${severities[severity as keyof typeof severities]?.label ?? 'Unavailable'} → ${slaTargetLabel(priority)}`,
-                      )
-                      .join(', ') || 'unmapped'}
-                    .
-                  </li>
-                ))}
-              </ul>
-            )}
-          </details>
-          <NocBoard
-            incidents={overview.incidents}
-            operations={overview.operations}
-            operationsReady={overview.operationsReady}
-            selectedId={selectedId}
-            onSelect={setSelected}
-            now={now}
-            busy={busy}
-          />
-          <button
-            disabled={busy || !overview.next}
-            onClick={() => void run(() => load(overview.next!))}
-          >
-            Next incident page
-          </button>
-          {selected && (
-            <article id="incident-workspace" aria-labelledby="incident-detail">
-              <h3 id="incident-detail" tabIndex={-1} ref={workspace}>
-                Incident {selected.id}
-              </h3>
+          {showAdministration && (
+            <details>
+              <summary>Published operational policies</summary>
+              {overview.policies.length === 0 ? (
+                <p>No operational policies returned.</p>
+              ) : (
+                <ul aria-label="Operational policies">
+                  {overview.policies.map((policy) => (
+                    <li key={policy.id}>
+                      Policy {policy.id}; tier {policy.tierId}; version{' '}
+                      {policy.version}; effective {policy.effectiveFrom} until{' '}
+                      {policy.effectiveUntil ?? 'no end'}; unknown impact{' '}
+                      {slaTargetLabel(policy.unknownImpact)}.{' '}
+                      {priorities
+                        .map(
+                          (priority) =>
+                            `${slaTargetLabel(priority)}: deadline ${policy.targets[priority].durationSeconds}s / warning ${policy.targets[priority].warningSeconds}s`,
+                        )
+                        .join('; ')}
+                      . Severity map:{' '}
+                      {Object.entries(policy.severityMap)
+                        .map(
+                          ([severity, priority]) =>
+                            `${severities[severity as keyof typeof severities]?.label ?? 'Unavailable'} → ${slaTargetLabel(priority)}`,
+                        )
+                        .join(', ') || 'unmapped'}
+                      .
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </details>
+          )}
+          {mode === 'overview' && (
+            <Overview
+              data={overview}
+              now={now}
+              monitoring={monitoring}
+              onOpen={(id) => {
+                setSelected(id);
+                onOpenQueue?.();
+              }}
+            />
+          )}
+          {(!mode || mode === 'queue') && (
+            <div hidden={Boolean(mode) && showWorkspace}>
+              <NocBoard
+                incidents={overview.incidents}
+                operations={overview.operations}
+                operationsReady={overview.operationsReady}
+                selectedId={selectedId}
+                onSelect={setSelected}
+                now={now}
+                busy={busy}
+              />
               <button
+                disabled={busy || !overview.next}
+                onClick={() => void run(() => load(overview.next!))}
+              >
+                Next incident page
+              </button>
+            </div>
+          )}
+          {selected && (
+            <article
+              id="incident-workspace"
+              className="incident-workspace"
+              aria-labelledby="incident-detail"
+              hidden={!showWorkspace}
+            >
+              <button
+                className="text-button"
                 onClick={() => {
+                  returnFocus.current = selected.id;
                   setSelected('');
-                  (
-                    document.getElementById('incident-select-' + selected.id) ??
-                    document.getElementById('noc-board-heading')
-                  )?.focus();
                 }}
               >
-                Collapse incident workspace
+                Back to incident queue
               </button>
-              <dl>
-                <dt>Creation snapshot</dt>
-                <dd>{selected.state}</dd>
-                <dt>Current operational stage</dt>
-                <dd>
-                  {selectedOperation?.state ??
-                    (overview.operationsReady
-                      ? 'Not initialised'
-                      : 'Operational state not verified')}
-                </dd>
-                <dt>Current accountable team / engineer</dt>
-                <dd>
+              <div className="page-heading workspace-heading">
+                <div>
+                  <h1 id="incident-detail" tabIndex={-1} ref={workspace}>
+                    Monitoring alert
+                  </h1>
+                  <p className="muted">
+                    Source event {selected.problemEventId} ·{' '}
+                    <time dateTime={selected.occurredAt}>
+                      {utcLabel(selected.occurredAt)}
+                    </time>
+                  </p>
+                </div>
+                <span className="lozenge info">
                   {selectedOperation
-                    ? `${selectedOperation.ownerTeamId} / ${selectedOperation.ownerAssigneeId ?? 'Awaiting acknowledgement'}`
-                    : 'Not returned'}
-                </dd>
-                <dt>Source problem</dt>
-                <dd>{selected.problemEventId}</dd>
-                <dt>Original occurrence UTC</dt>
-                <dd>{selected.occurredAt}</dd>
-                <dt>Site / uplink / carrier</dt>
-                <dd>
-                  {selected.impact.siteId} / {selected.impact.uplinkId} /{' '}
-                  {selected.impact.carrierId}
-                </dd>
-                <dt>Impact</dt>
-                <dd>
-                  {selected.impact.confidence}: {selected.impact.reason};{' '}
-                  {selected.impact.affectedCustomerIds.length} confirmed
-                  customers, {selected.impact.affectedServiceIds.length}{' '}
-                  affected services,{' '}
-                  {selected.impact.protectedServiceIds.length} protected
-                  services, {selected.impact.uncertainServiceIds.length}{' '}
-                  uncertain services;{' '}
-                  {selected.impact.potentiallyAffectedCustomerIds.length}{' '}
-                  potentially affected customers and{' '}
-                  {selected.impact.potentiallyAffectedServiceIds.length}{' '}
-                  potentially affected services
-                </dd>
-                <dt>JSM integration</dt>
-                <dd>
-                  {jsmLink
-                    ? 'Linked in Jira'
-                    : 'No confirmed Jira link returned.'}
-                </dd>
-                <dt>Correlation ID</dt>
-                <dd>{selected.correlationId}</dd>
-              </dl>
-              <IncidentSeverity incident={selected} />
-              {selected.sla.kind === 'selected' ? (
-                <dl>
-                  <dt>Contractual deadline duration</dt>
-                  <dd>{selected.sla.snapshot.durationSeconds} seconds</dd>
-                  <dt>Operational clock</dt>
-                  <dd>Elapsed UTC; {selected.sla.snapshot.reason}</dd>
-                  <dt>Policy snapshot</dt>
-                  <dd>
-                    {selected.sla.snapshot.policyId} version{' '}
-                    {selected.sla.snapshot.policyVersion}
-                  </dd>
-                  <dt>SLA start UTC</dt>
-                  <dd>{selected.sla.snapshot.startedAt}</dd>
-                  <dt>Warning UTC</dt>
-                  <dd>{selected.sla.snapshot.warningAt}</dd>
-                  <dt>Deadline UTC</dt>
-                  <dd>{selected.sla.snapshot.deadlineAt}</dd>
-                  <dt>SLA status at {now}</dt>
-                  <dd>
-                    {overview.operationsReady
-                      ? incidentSlaStatus(selected, selectedOperation, now)
-                      : 'Operational SLA unverified'}
-                    {selectedOperation?.resolvedAt
-                      ? ` (confirmed resolution UTC ${selectedOperation.resolvedAt})`
-                      : ' (resolution not confirmed in this overview)'}
-                  </dd>
-                </dl>
-              ) : (
-                <p>
-                  Manual triage required: {selected.sla.reason}. Original outage
-                  time is retained.
-                </p>
-              )}
-              <p>
-                Changing ownership must preserve this SLA snapshot. Native JSM
-                metrics and delivery are separate acceptance requirements.
-              </p>
-              <Operations
-                key={`${tenant}:${selected.id}`}
-                tenantId={tenant}
-                incidentId={selected.id}
-                role={memberRole}
-              />
+                    ? stageLabels[selectedOperation.state]
+                    : overview.operationsReady
+                      ? 'Not initialised'
+                      : 'Stage unverified'}
+                </span>
+              </div>
+              <div className="workspace-layout">
+                <div className="stack">
+                  <section className="panel" aria-labelledby="impact-heading">
+                    <h2 id="impact-heading">Impact</h2>
+                    <dl className="impact-metrics">
+                      <div>
+                        <dt>Confirmed customers</dt>
+                        <dd>{selected.impact.affectedCustomerIds.length}</dd>
+                      </div>
+                      <div>
+                        <dt>Affected services</dt>
+                        <dd>{selected.impact.affectedServiceIds.length}</dd>
+                      </div>
+                      <div>
+                        <dt>Protected services</dt>
+                        <dd>{selected.impact.protectedServiceIds.length}</dd>
+                      </div>
+                    </dl>
+                    <p className="muted">
+                      {selected.impact.confidence === 'known'
+                        ? 'Impact assessed'
+                        : 'Impact unknown'}{' '}
+                      · {selected.impact.potentiallyAffectedCustomerIds.length}{' '}
+                      potentially affected customers (includes confirmed) ·{' '}
+                      {selected.impact.potentiallyAffectedServiceIds.length}{' '}
+                      potentially affected services ·{' '}
+                      {selected.impact.uncertainServiceIds.length} uncertain
+                      services.
+                    </p>
+                    <details>
+                      <summary>View affected service references</summary>
+                      {selected.impact.affectedServiceIds.length ? (
+                        <ul>
+                          {selected.impact.affectedServiceIds.map((id) => (
+                            <li key={id}>
+                              <code>{id}</code>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p>No affected service references returned.</p>
+                      )}
+                    </details>
+                  </section>
+                  <section className="panel" aria-labelledby="evidence-heading">
+                    <h2 id="evidence-heading">Evidence and recovery</h2>
+                    <ol className="evidence-list">
+                      <li>
+                        <time dateTime={selected.occurredAt}>
+                          {utcLabel(selected.occurredAt)}
+                        </time>
+                        <strong>Monitoring problem occurred</strong>
+                        <p className="muted">
+                          Original timestamp retained for the incident and SLA
+                          decision.
+                        </p>
+                      </li>
+                      {selectedOperation?.resolvedAt && (
+                        <li>
+                          <time dateTime={selectedOperation.resolvedAt}>
+                            {utcLabel(selectedOperation.resolvedAt)}
+                          </time>
+                          <strong>Resolution confirmed</strong>
+                        </li>
+                      )}
+                    </ol>
+                    <p className="muted">
+                      Load operational state below for available recovery and
+                      restoration evidence. Monitoring recovery does not close
+                      an incident.
+                    </p>
+                  </section>
+                  <div className="panel">
+                    <Operations
+                      key={`${tenant}:${selected.id}`}
+                      tenantId={tenant}
+                      incidentId={selected.id}
+                      role={memberRole}
+                    />
+                  </div>
+                </div>
+                <aside className="stack" aria-label="Incident details">
+                  <section
+                    className="panel"
+                    aria-labelledby="workspace-sla-heading"
+                  >
+                    <h2 id="workspace-sla-heading">SLA</h2>
+                    {currentSla && (
+                      <span className={`lozenge ${slaTone(currentSla)}`}>
+                        {slaLabels[currentSla]}
+                      </span>
+                    )}
+                    {selected.sla.kind === 'selected' ? (
+                      <dl className="split-list">
+                        <div>
+                          <dt>Policy version</dt>
+                          <dd>{selected.sla.snapshot.policyVersion}</dd>
+                        </div>
+                        <div>
+                          <dt>Warning UTC</dt>
+                          <dd>{selected.sla.snapshot.warningAt}</dd>
+                        </div>
+                        <div>
+                          <dt>Deadline UTC</dt>
+                          <dd>{selected.sla.snapshot.deadlineAt}</dd>
+                        </div>
+                      </dl>
+                    ) : null}
+                  </section>
+                  <section
+                    className="panel"
+                    aria-labelledby="workspace-detail-heading"
+                  >
+                    <h2 id="workspace-detail-heading">Details</h2>
+                    <IncidentSeverity incident={selected} />
+                    <dl className="split-list">
+                      <div>
+                        <dt>Accountable team</dt>
+                        <dd>
+                          {selectedOperation
+                            ? `Team ${selectedOperation.ownerTeamId.slice(0, 8)}…`
+                            : 'Not returned'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Engineer</dt>
+                        <dd>
+                          {selectedOperation?.ownerAssigneeId
+                            ? `Engineer ${selectedOperation.ownerAssigneeId.slice(0, 8)}…`
+                            : selectedOperation
+                              ? 'Awaiting acknowledgement'
+                              : 'Not returned'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Jira work item</dt>
+                        <dd>
+                          {jsmLink
+                            ? 'Linked in Jira'
+                            : 'No confirmed Jira link returned.'}
+                        </dd>
+                      </div>
+                    </dl>
+                    <details>
+                      <summary>Technical identifiers and SLA decision</summary>
+                      <dl>
+                        <dt>Incident ID</dt>
+                        <dd>{selected.id}</dd>
+                        <dt>Creation snapshot</dt>
+                        <dd>{selected.state}</dd>
+                        <dt>Current accountable team / engineer</dt>
+                        <dd>
+                          {selectedOperation
+                            ? `${selectedOperation.ownerTeamId} / ${selectedOperation.ownerAssigneeId ?? 'Awaiting acknowledgement'}`
+                            : 'Not returned'}
+                        </dd>
+                        <dt>Source problem</dt>
+                        <dd>{selected.problemEventId}</dd>
+                        <dt>Original occurrence UTC</dt>
+                        <dd>{selected.occurredAt}</dd>
+                        <dt>Site / uplink / carrier</dt>
+                        <dd>
+                          {selected.impact.siteId} / {selected.impact.uplinkId}{' '}
+                          / {selected.impact.carrierId}
+                        </dd>
+                        <dt>Impact</dt>
+                        <dd>
+                          {selected.impact.confidence}: {selected.impact.reason}
+                          ; {selected.impact.affectedCustomerIds.length}{' '}
+                          confirmed customers,{' '}
+                          {selected.impact.affectedServiceIds.length} affected
+                          services, {selected.impact.protectedServiceIds.length}{' '}
+                          protected services,{' '}
+                          {selected.impact.uncertainServiceIds.length} uncertain
+                          services;{' '}
+                          {
+                            selected.impact.potentiallyAffectedCustomerIds
+                              .length
+                          }{' '}
+                          potentially affected customers and{' '}
+                          {selected.impact.potentiallyAffectedServiceIds.length}{' '}
+                          potentially affected services
+                        </dd>
+                        <dt>Correlation ID</dt>
+                        <dd>{selected.correlationId}</dd>
+                      </dl>
+                      {selected.sla.kind === 'selected' ? (
+                        <dl>
+                          <dt>Contractual deadline duration</dt>
+                          <dd>
+                            {selected.sla.snapshot.durationSeconds} seconds
+                          </dd>
+                          <dt>Operational clock</dt>
+                          <dd>Elapsed UTC; {selected.sla.snapshot.reason}</dd>
+                          <dt>Policy snapshot</dt>
+                          <dd>
+                            {selected.sla.snapshot.policyId} version{' '}
+                            {selected.sla.snapshot.policyVersion}
+                          </dd>
+                          <dt>SLA start UTC</dt>
+                          <dd>{selected.sla.snapshot.startedAt}</dd>
+                          <dt>SLA status at {now}</dt>
+                          <dd>
+                            {overview.operationsReady
+                              ? incidentSlaStatus(
+                                  selected,
+                                  selectedOperation,
+                                  now,
+                                )
+                              : 'Operational SLA unverified'}
+                            {selectedOperation?.resolvedAt
+                              ? ` (confirmed resolution UTC ${selectedOperation.resolvedAt})`
+                              : ' (resolution not confirmed in this overview)'}
+                          </dd>
+                        </dl>
+                      ) : (
+                        <p>
+                          Manual triage required: {selected.sla.reason}.
+                          Original outage time is retained.
+                        </p>
+                      )}
+                      <p>
+                        Changing ownership must preserve this SLA snapshot.
+                        Native JSM metrics and delivery are separate acceptance
+                        requirements.
+                      </p>
+                    </details>
+                  </section>
+                </aside>
+              </div>
             </article>
           )}
         </>

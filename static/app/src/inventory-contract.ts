@@ -8,7 +8,24 @@ import {
   utc,
   uuid,
   validateFields,
+  type Role,
 } from '../../../src/domain/inventory/model';
+export interface InventoryOverview {
+  ready: boolean;
+  schemaStatus?: string;
+  tenants: { tenantId: string; name: string; role: Role; version: number }[];
+  canBootstrap: boolean;
+  development: boolean;
+}
+
+export function inventoryOverview(input: unknown): InventoryOverview {
+  return inventoryValue('overview', input) as unknown as InventoryOverview;
+}
+
+export interface TenantScope {
+  id: string;
+  role: Role;
+}
 export function inventoryValue(
   action: string,
   input: unknown,

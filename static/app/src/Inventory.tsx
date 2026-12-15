@@ -18,25 +18,34 @@ import {
   type Kind,
   type Role,
 } from '../../../src/domain/inventory/model';
-import { inventoryValue, validateInventoryList } from './inventory-contract';
+import {
+  inventoryOverview,
+  inventoryValue,
+  validateInventoryList,
+  type InventoryOverview,
+  type TenantScope,
+} from './inventory-contract';
 import { monitoringWebhookUrl } from '../../../src/domain/monitoring/model';
 import {
   schemaDiagnosticValue,
   type SchemaDiagnostic,
 } from '../../../src/domain/value-objects/schema-diagnostics';
-interface Overview {
-  ready: boolean;
-  schemaStatus?: string;
-  tenants: { tenantId: string; name: string; role: Role; version: number }[];
-  canBootstrap: boolean;
-  development: boolean;
-}
-export function Inventory() {
-  const [overview, setOverview] = useState<Overview>();
+export function Inventory({
+  scope,
+  sharedOverview,
+  onOverview,
+}: {
+  scope?: TenantScope;
+  sharedOverview?: InventoryOverview | undefined;
+  onOverview?: (value: InventoryOverview) => void;
+} = {}) {
+  const [localOverview, setOverview] = useState<InventoryOverview>();
+  const overview = scope ? sharedOverview : localOverview;
   const [diagnostic, setDiagnostic] = useState<SchemaDiagnostic>();
   const [webhookUrl, setWebhookUrl] = useState<string>();
   const webhookInput = useRef<HTMLInputElement>(null);
-  const [tenant, setTenant] = useState('');
+  const [localTenant, setTenant] = useState('');
+  const tenant = scope?.id ?? localTenant;
   const [entity, setEntity] = useState<Kind>('sites');
   const [rows, setRows] = useState<InventoryRecord[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -81,9 +90,7 @@ export function Inventory() {
     setMessage('Loading inventory…');
     try {
       const result = await work();
-      setMessage(
-        result ?? 'Operation completed. Synthetic demonstration data only.',
-      );
+      setMessage(result ?? 'Operation completed.');
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
       const suffix =
@@ -116,8 +123,9 @@ export function Inventory() {
     }
   }
   async function refresh() {
-    const refreshed = (await request('overview')) as unknown as Overview;
-    setOverview(refreshed);
+    const refreshed = inventoryOverview(await request('overview'));
+    if (onOverview) onOverview(refreshed);
+    else setOverview(refreshed);
     if (!refreshed.canBootstrap) setWebhookUrl(undefined);
   }
   async function copyWebhookUrl() {
@@ -152,30 +160,34 @@ export function Inventory() {
   const member = overview?.tenants.find((item) => item.tenantId === tenant);
   const canWrite = member && member.role !== 'viewer';
   return (
-    <section aria-labelledby="inventory-title">
-      <h2 id="inventory-title">Synthetic network inventory</h2>
-      <p>
-        Development demonstration. No live monitoring or customer information.
+    <section className="panel" aria-labelledby="inventory-title">
+      <h2 id="inventory-title">Installation and network inventory</h2>
+      <p className="muted">
+        Check installation readiness, manage the webhook and maintain the
+        selected ISP’s topology.
       </p>
-      <button
-        disabled={busy}
-        onClick={() =>
-          void run(async () => {
-            setDiagnostic(undefined);
-            setDiagnostic(
-              schemaDiagnosticValue(await request('schemaDiagnostics')),
-            );
-            return 'Read-only schema diagnostic completed.';
-          })
-        }
-      >
-        Read development schema diagnostics (Jira administrators)
-      </button>
-      {diagnostic && (
-        <pre aria-label="Read-only schema diagnostic result">
-          {JSON.stringify(diagnostic, null, 2)}
-        </pre>
-      )}
+      <details>
+        <summary>Development schema diagnostics</summary>
+        <button
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              setDiagnostic(undefined);
+              setDiagnostic(
+                schemaDiagnosticValue(await request('schemaDiagnostics')),
+              );
+              return 'Read-only schema diagnostic completed.';
+            })
+          }
+        >
+          Read development schema diagnostics (Jira administrators)
+        </button>
+        {diagnostic && (
+          <pre aria-label="Read-only schema diagnostic result">
+            {JSON.stringify(diagnostic, null, 2)}
+          </pre>
+        )}
+      </details>
       <button disabled={busy} onClick={() => void run(refresh)}>
         Load tenants and schema status
       </button>
@@ -188,11 +200,12 @@ export function Inventory() {
           : 'not checked'}
       </p>
       {overview?.canBootstrap && (
-        <>
+        <div className="form-section">
+          <h3>Monitoring webhook and bootstrap</h3>
           <p>
             Get the monitoring endpoint for this installation, then configure a
-            source and mapping in Monitoring. The URL does not include a source
-            key or secret. Keep all three private.
+            source and mapping in Administration. The URL does not include a
+            source key or secret. Keep all three private.
           </p>
           <button
             type="button"
@@ -265,30 +278,32 @@ export function Inventory() {
           >
             Bootstrap selected ISP
           </button>
-        </>
+        </div>
       )}
-      <label>
-        Authorised ISP{' '}
-        <select
-          value={tenant}
-          disabled={busy}
-          onChange={(event) => {
-            setTenant(event.target.value);
-            setRows([]);
-            setCursor(null);
-            setEditing(undefined);
-            setFields({});
-            setSeedOffset(0);
-          }}
-        >
-          <option value="">Select ISP</option>
-          {overview?.tenants.map((item) => (
-            <option key={item.tenantId} value={item.tenantId}>
-              {item.name} ({item.role})
-            </option>
-          ))}
-        </select>
-      </label>
+      {!scope && (
+        <label>
+          Authorised ISP{' '}
+          <select
+            value={tenant}
+            disabled={busy}
+            onChange={(event) => {
+              setTenant(event.target.value);
+              setRows([]);
+              setCursor(null);
+              setEditing(undefined);
+              setFields({});
+              setSeedOffset(0);
+            }}
+          >
+            <option value="">Select ISP</option>
+            {overview?.tenants.map((item) => (
+              <option key={item.tenantId} value={item.tenantId}>
+                {item.name} ({item.role})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {overview?.ready && overview.tenants.length === 0 && (
         <p>
           No authorised ISP memberships. Ask a Jira administrator to bootstrap
@@ -296,7 +311,8 @@ export function Inventory() {
         </p>
       )}
       {tenant && (
-        <>
+        <div className="form-section">
+          <h3>Network inventory</h3>
           {overview?.development && member?.role === 'admin' && (
             <button
               disabled={busy}
@@ -348,69 +364,91 @@ export function Inventory() {
           {rows.length === 0 ? (
             <p>No records loaded.</p>
           ) : (
-            <table>
-              <caption>{entity} — selected ISP only</caption>
-              <thead>
-                <tr>
-                  <th>Identity / fields</th>
-                  <th>Lifecycle</th>
-                  <th>Version</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      {row.id}
-                      <pre>
-                        {JSON.stringify(
-                          Object.fromEntries(
-                            Object.entries(row.fields).map(([key, value]) => [
-                              fieldLabel(key),
-                              key === 'priority_map'
-                                ? displayPriorityMap(value)
-                                : value,
-                            ]),
-                          ),
-                          null,
-                          2,
-                        )}
-                      </pre>
-                    </td>
-                    <td>{row.status}</td>
-                    <td>{row.version}</td>
-                    <td>
-                      {canWrite && (
-                        <button
-                          disabled={busy}
-                          onClick={() => {
-                            setEditing(row);
-                            setFields(row.fields);
-                            setStatus(row.status);
-                          }}
-                        >
-                          Edit
-                        </button>
-                      )}
-                      {row.pending && member?.role === 'admin' && (
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            void run(async () => {
-                              await request('repair', { entity, id: row.id });
-                              await list();
-                            })
-                          }
-                        >
-                          Repair
-                        </button>
-                      )}
-                    </td>
+            <div
+              className="table-wrap"
+              role="region"
+              tabIndex={0}
+              aria-label="Network inventory records"
+            >
+              <table>
+                <caption>{entity} — selected ISP only</caption>
+                <thead>
+                  <tr>
+                    <th>Identity / fields</th>
+                    <th>Lifecycle</th>
+                    <th>Version</th>
+                    <th>Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.id}>
+                      <td>
+                        {Object.entries(row.fields).find(
+                          ([key, value]) =>
+                            [
+                              'display_name',
+                              'name',
+                              'display_alias',
+                              'code',
+                              'reference',
+                            ].includes(key) && typeof value === 'string',
+                        )?.[1] ?? 'Inventory record'}
+                        <details>
+                          <summary>Record details</summary>
+                          <code>{row.id}</code>
+                          <pre>
+                            {JSON.stringify(
+                              Object.fromEntries(
+                                Object.entries(row.fields).map(
+                                  ([key, value]) => [
+                                    fieldLabel(key),
+                                    key === 'priority_map'
+                                      ? displayPriorityMap(value)
+                                      : value,
+                                  ],
+                                ),
+                              ),
+                              null,
+                              2,
+                            )}
+                          </pre>
+                        </details>
+                      </td>
+                      <td>{row.status}</td>
+                      <td>{row.version}</td>
+                      <td>
+                        {canWrite && (
+                          <button
+                            disabled={busy}
+                            onClick={() => {
+                              setEditing(row);
+                              setFields(row.fields);
+                              setStatus(row.status);
+                            }}
+                          >
+                            Edit
+                          </button>
+                        )}
+                        {row.pending && member?.role === 'admin' && (
+                          <button
+                            disabled={busy}
+                            onClick={() =>
+                              void run(async () => {
+                                await request('repair', { entity, id: row.id });
+                                await list();
+                              })
+                            }
+                          >
+                            Repair
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           {cursor && (
             <button
@@ -661,9 +699,9 @@ export function Inventory() {
               <button disabled={busy}>Save access grant</button>
             </form>
           )}
-        </>
+        </div>
       )}
-      <p role="status" aria-live="polite">
+      <p role="status" aria-live="polite" className="section-message">
         {message}
       </p>
     </section>

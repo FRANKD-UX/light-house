@@ -5,6 +5,7 @@ import {
   findApp,
   freshClick,
   inventorySection,
+  inventoryCompleted,
   readHealth,
   readInventory,
 } from './browser.js';
@@ -157,12 +158,10 @@ async function run(headed: boolean): Promise<void> {
       const overview = await operation('overview', async (record) => {
         const text = await freshClick(app, 'Load tenants and schema status');
         Object.assign(record, visibleFailure(text));
-        record.visibleResult =
-          text === 'Operation completed. Synthetic demonstration data only.'
-            ? text
-            : 'Overview failed; raw text omitted.';
-        if (text !== 'Operation completed. Synthetic demonstration data only.')
-          throw new Error('SCHEMA_NOT_READY');
+        record.visibleResult = inventoryCompleted(text)
+          ? text
+          : 'Overview failed; raw text omitted.';
+        if (!inventoryCompleted(text)) throw new Error('SCHEMA_NOT_READY');
         await expect(
           inventorySection(app).getByText('Schema: ready (v1)', {
             exact: true,
@@ -172,14 +171,13 @@ async function run(headed: boolean): Promise<void> {
       if (overview) {
         const selected = await operation('tenant-selection', async (record) => {
           const section = inventorySection(app);
-          await section
-            .getByRole('combobox', { name: 'Authorised ISP', exact: true })
-            .selectOption({ label: target.tenantLabel });
-          await expect(
-            section
-              .getByRole('combobox', { name: 'Authorised ISP', exact: true })
-              .locator('option:checked'),
-          ).toHaveText(target.tenantLabel);
+          const selection = app.getByRole('combobox', {
+            name: /^(Authorised ISP|ISP)$/,
+          });
+          await selection.selectOption({ label: target.tenantLabel });
+          await expect(selection.locator('option:checked')).toHaveText(
+            target.tenantLabel,
+          );
           // This control is rendered only for server-reported DEVELOPMENT/admin.
           // Observe its presence only; never click any mutation control.
           await expect(

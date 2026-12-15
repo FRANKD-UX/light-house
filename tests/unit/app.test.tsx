@@ -47,7 +47,14 @@ const invalidResponses: [string, unknown][] = [
   ],
 ];
 function runCheck() {
+  if (!screen.queryByRole('button', { name: 'Run health check' })) {
+    openAdministration();
+    fireEvent.click(screen.getByText('Diagnostics and runtime health'));
+  }
   fireEvent.click(screen.getByRole('button', { name: 'Run health check' }));
+}
+function openAdministration() {
+  fireEvent.click(screen.getByRole('button', { name: 'Administration' }));
 }
 afterEach(() => {
   cleanup();
@@ -71,6 +78,7 @@ describe('monitoring webhook setup (mock Forge Bridge)', () => {
       })
       .mockResolvedValueOnce({ ok: true, value: { url } });
     render(<App />);
+    openAdministration();
     expect(
       screen.queryByRole('button', { name: 'Get monitoring webhook URL' }),
     ).toBeNull();
@@ -109,6 +117,7 @@ describe('monitoring webhook setup (mock Forge Bridge)', () => {
       },
     });
     render(<App />);
+    openAdministration();
     fireEvent.click(
       screen.getByRole('button', { name: 'Load tenants and schema status' }),
     );
@@ -130,12 +139,10 @@ describe('Light House diagnostics (mock Forge Bridge, not installed-runtime evid
     );
     render(<App />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'Light House',
+      'Operations overview',
     );
     expect(invoke).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole('status', { name: 'Foundation health' }).textContent,
-    ).toBe('Health check not run.');
+    expect(screen.getByText('Health check not run.')).toBeTruthy();
     runCheck();
     runCheck();
     expect(
@@ -169,7 +176,9 @@ describe('Light House diagnostics (mock Forge Bridge, not installed-runtime evid
     expect(
       screen.getByText(/Light House \/ light-house \/ 0.1.0/),
     ).toBeTruthy();
-    expect(screen.getByText(/orchestration are not connected/)).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Administration' }),
+    ).toBeTruthy();
     expect(document.body.textContent).not.toContain('must-not-display');
     expect(invoke).toHaveBeenCalledWith('getStatus');
   });

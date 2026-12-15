@@ -1,5 +1,9 @@
 # Engineering backlog
 
+## Approved Atlassian-native frontend — 2026-12-15
+
+Implemented the six approved presentation surfaces on `sprint-5/atlassian-frontend-redesign`. Keep the previous qualified artifact and production installation as fallback. Local validation and the read-only harness passed. [Qualification and release handoff](../design/frontend-qualification.md): fresh public exact-head CI, inspected Forge packaging, installed Jira acceptance and explicit production approval remain separate. The backend contracts and JSM-off setting remain unchanged.
+
 ## Isolated read-only Forge MVP correction (Sol rework 4) — current, 2026-12-08
 
 Fourth implementation in isolated non-Git frozen export from commit `19535d2`. Addresses Sol run 89 comment 125: (1) optional writer port uses frozen readiness→configured(existing-intent)→create lifecycle with `JsmResult` state outcomes, not transport-level `JsmCreateOutcome.kind`; (2) genuine pending/in-flight and ambiguous intents with complete config/intent/receipt/evidence snapshots and fail-closed read+write JSM SQL spies on all `jsm_*` tables; (3) Jira verify/create/find spies armed after fixture setup and confirmed not called; (4) recover resolver regression for fresh membership/admin denial before candidate scan; (5) processReady no-writer wiring test with zero JSM SQL/Jira writes. 613 tests (53 files), 94.59%/93.13% coverage, lint/format/typecheck/build/manifest all PASS. 8 full/7 production vulnerabilities; LH-014 OPEN. DEVELOPMENT HOLD. No Forge CLI, deployments, Jira mutations, or Git writes. See `docs/project/audit.md` for full verification evidence.

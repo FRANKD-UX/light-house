@@ -26,7 +26,7 @@ const luminance = (hex: string) => {
 };
 describe('six-level severity contract', () => {
   it.each(descendingSeverities)(
-    'records source identity for %s with accessible text and black-on-fill contrast',
+    'records source identity for %s with accessible text and black-on-fill legend contrast',
     (code) => {
       expect(sourceClassification(code)).toEqual({
         formatVersion: 1,
@@ -40,9 +40,11 @@ describe('six-level severity contract', () => {
       for (const mode of ['light', 'dark']) {
         document.documentElement.dataset.colorMode = mode;
         const view = render(<SeverityBadge code={code} />);
-        expect(screen.getByText(severities[code].label).className).toBe(
-          'severity-badge',
-        );
+        expect(
+          screen
+            .getByText(severities[code].label)
+            .classList.contains('severity-badge'),
+        ).toBe(true);
         view.unmount();
       }
     },
